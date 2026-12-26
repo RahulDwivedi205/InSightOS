@@ -1,0 +1,39 @@
+{
+  "store_timezone": "Asia/Kolkata",
+  "currency": "INR",
+  "start": "2026-12-01",
+  "end_exclusive": "2026-12-03",
+  "notes": "ORD-1003 is canceled (excluded). REF-9001 is a partial refund of 200.00 INR on ORD-1001 (LINE-1), attributed to original sale date 2026-12-01.",
+  "totals": {
+    "gross_sales_minor": 330000,
+    "discount_minor": 11000,
+    "refunded_minor": 20000,
+    "net_sales_minor": 299000,
+    "orders": 3,
+    "units": 6,
+    "returned_units": 1,
+    "aov_minor": 99667
+  },
+  "by_date": {
+    "2026-12-01": {
+      "gross_sales_minor": 220000,
+      "discount_minor": 5000,
+      "refunded_minor": 20000,
+      "net_sales_minor": 195000,
+      "orders": 2,
+      "units": 3,
+      "returned_units": 1,
+      "aov_minor": 97500
+    },
+    "2026-12-02": {
+      "gross_sales_minor": 110000,
+      "discount_minor": 6000,
+      "refunded_minor": 0,
+      "net_sales_minor": 104000,
+      "orders": 1,
+      "units": 3,
+      "returned_units": 0,
+      "aov_minor": 104000
+    }
+  }
+}

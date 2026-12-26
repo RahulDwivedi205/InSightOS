@@ -1,0 +1,2 @@
+external_refund_id,external_line_id,external_order_id,refunded_at,amount,returned_quantity
+REF-9001,LINE-1,ORD-1001,2026-12-03T11:00:00+05:30,200.00,1

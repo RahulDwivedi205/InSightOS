@@ -1,0 +1,6 @@
+external_order_id,external_line_id,sku,quantity,unit_price,line_discount
+ORD-1001,LINE-1,SKU-A,2,500.00,50.00
+ORD-1002,LINE-2,SKU-B,1,1200.00,0.00
+ORD-1003,LINE-3,SKU-A,3,500.00,0.00
+ORD-1004,LINE-4,SKU-A,1,500.00,0.00
+ORD-1004,LINE-5,SKU-C,2,300.00,60.00
