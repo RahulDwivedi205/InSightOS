@@ -159,6 +159,10 @@ export default function OnboardingPage() {
     }
   }
 
+  const showDevTokenInput =
+    process.env.NODE_ENV !== "production" ||
+    process.env.NEXT_PUBLIC_ALLOW_DEV_TOKEN === "true";
+
   return (
     <div className="space-y-8">
       <div>
@@ -226,28 +230,30 @@ export default function OnboardingPage() {
             </p>
           )}
 
-          <div className="space-y-2 border-t border-slate-100 pt-3">
-            <label className="block text-xs font-medium text-slate-600">
-              Active Bearer Token
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="Paste Supabase JWT"
-                className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs"
-              />
-              <button
-                type="button"
-                onClick={handleSaveManualToken}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Save
-              </button>
+          {showDevTokenInput && (
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <label className="block text-xs font-medium text-slate-600">
+                Active Bearer Token (dev only)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder="Paste Supabase JWT"
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveManualToken}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Save
+                </button>
+              </div>
+              {authStatus && <p className="text-xs text-emerald-700">{authStatus}</p>}
             </div>
-            {authStatus && <p className="text-xs text-emerald-700">{authStatus}</p>}
-          </div>
+          )}
         </section>
 
         {/* 2. Workspace */}
