@@ -101,7 +101,11 @@ def get_latest_forecast(
             .scalars()
             .all()
         )
-        if points or run.algorithm == "insufficient_data":
+        # A run without points (insufficient data) answers only for the scope it was made for.
+        same_scope = (run.metrics or {}).get("scope_type") == scope_type and (
+            run.metrics or {}
+        ).get("scope_key") == scope_key
+        if points or (run.algorithm == "insufficient_data" and same_scope):
             return {
                 "run_id": str(run.id),
                 "algorithm": run.algorithm,

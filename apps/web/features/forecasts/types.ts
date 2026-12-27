@@ -15,6 +15,9 @@ export interface ForecastMetrics {
   horizon_days?: number;
   wape?: number | null;
   baseline_wape?: number | null;
+  strongest_baseline?: string;
+  strongest_baseline_label?: string;
+  interval_coverage?: number | null;
   mae?: number | null;
   signed_bias?: number | null;
   calibrated_80_interval?: boolean;

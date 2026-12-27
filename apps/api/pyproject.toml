@@ -16,10 +16,21 @@ dependencies = [
     "redis>=5.2.0",
     "rq>=2.0",
     "httpx>=0.27.2",
+    "numpy>=1.26",
+    # Same `xgboost` module either way. On Linux (Docker, CI) the CPU-only build is ~6 MB instead
+    # of a 65 MB wheel plus GPU libraries.
+    "xgboost-cpu>=2.1; sys_platform == 'linux'",
+    "xgboost>=2.1; sys_platform != 'linux'",
 ]
 
 [project.optional-dependencies]
+# The Isolation Forest challenger runs in the offline benchmark only (it did not beat the deployed
+# baseline), so scikit-learn and SciPy (~210 MB) stay out of the API and worker images.
+bench = [
+    "scikit-learn>=1.5",
+]
 dev = [
+    "scikit-learn>=1.5",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "ruff>=0.7.0",

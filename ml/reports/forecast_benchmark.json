@@ -1,0 +1,163 @@
+{
+  "benchmark": "forecast",
+  "pipeline_version": "fc-2.0.0",
+  "feature_version": "lags-1-7-14-28.roll-7-28.cal-wd-month.v1",
+  "params": {
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.9,
+    "min_child_weight": 5.0,
+    "reg_lambda": 1.0,
+    "objective": "reg:squarederror",
+    "tree_method": "hist",
+    "nthread": 2,
+    "seed": 20261228,
+    "num_boost_round": 300
+  },
+  "dataset": {
+    "generator": "synthetic-1.0.0",
+    "seed": 7101,
+    "stores": 20,
+    "days": 365,
+    "sha256": "e00cb08a8ff7c0b36bfe49925418d5ca6ada0e57300ba9956a3f6884e39ddd0b"
+  },
+  "protocol": {
+    "locked_test": "latest 20% of dates (min 28)",
+    "validation": "28 days before the test, origins every 7 days",
+    "max_horizon": 30,
+    "strategy": "recursive one-step: future lags use prior predictions",
+    "gate": {
+      "min_relative_wape_gain": 0.1,
+      "max_abs_bias": 0.1,
+      "coverage_accept": [
+        0.7,
+        0.9
+      ]
+    }
+  },
+  "levels": {
+    "store": {
+      "series": 20,
+      "candidates": {
+        "last_value": {
+          "wape": 0.1409,
+          "bias": -0.0232,
+          "mae": 19.5002,
+          "coverage": 0.6966,
+          "points": 5280
+        },
+        "seasonal_naive": {
+          "wape": 0.1047,
+          "bias": -0.0091,
+          "mae": 14.4877,
+          "coverage": 0.703,
+          "points": 5280
+        },
+        "mean_7": {
+          "wape": 0.1262,
+          "bias": -0.0217,
+          "mae": 17.4552,
+          "coverage": 0.7312,
+          "points": 5280
+        },
+        "xgboost_pooled": {
+          "wape": 0.0911,
+          "bias": -0.0108,
+          "mae": 12.6063,
+          "coverage": 0.6773,
+          "points": 5280
+        }
+      },
+      "strongest_baseline": "seasonal_naive",
+      "relative_wape_gain": 0.1299,
+      "gate_passed": true,
+      "challenger_coverage_in_range": false,
+      "stores_promoting_challenger": "13/20",
+      "stores_calibrated": "12/20"
+    },
+    "category": {
+      "series": 81,
+      "candidates": {
+        "last_value": {
+          "wape": 0.2205,
+          "bias": -0.0232,
+          "mae": 7.5325,
+          "coverage": 0.7442,
+          "points": 21384
+        },
+        "seasonal_naive": {
+          "wape": 0.1977,
+          "bias": -0.0091,
+          "mae": 6.7552,
+          "coverage": 0.7623,
+          "points": 21384
+        },
+        "mean_7": {
+          "wape": 0.183,
+          "bias": -0.0217,
+          "mae": 6.2515,
+          "coverage": 0.7638,
+          "points": 21384
+        },
+        "xgboost_pooled": {
+          "wape": 0.1626,
+          "bias": 0.0169,
+          "mae": 5.5551,
+          "coverage": 0.7315,
+          "points": 21384
+        }
+      },
+      "strongest_baseline": "mean_7",
+      "relative_wape_gain": 0.1115,
+      "gate_passed": true,
+      "challenger_coverage_in_range": true,
+      "stores_promoting_challenger": "8/20",
+      "stores_calibrated": "18/20"
+    },
+    "sku": {
+      "series": 356,
+      "candidates": {
+        "last_value": {
+          "wape": 0.36,
+          "bias": -0.0232,
+          "mae": 2.7986,
+          "coverage": 0.792,
+          "points": 93984
+        },
+        "seasonal_naive": {
+          "wape": 0.3486,
+          "bias": -0.0091,
+          "mae": 2.7096,
+          "coverage": 0.7924,
+          "points": 93984
+        },
+        "mean_7": {
+          "wape": 0.2898,
+          "bias": -0.0217,
+          "mae": 2.2526,
+          "coverage": 0.7937,
+          "points": 93984
+        },
+        "xgboost_pooled": {
+          "wape": 0.2816,
+          "bias": 0.041,
+          "mae": 2.189,
+          "coverage": 0.7788,
+          "points": 93984
+        }
+      },
+      "strongest_baseline": "mean_7",
+      "relative_wape_gain": 0.0283,
+      "gate_passed": false,
+      "challenger_coverage_in_range": true,
+      "stores_promoting_challenger": "1/20",
+      "stores_calibrated": "20/20"
+    }
+  },
+  "runtime": {
+    "seconds": 41.5,
+    "per_store_seconds_max": 3.82,
+    "peak_rss_mb": 68.2
+  }
+}

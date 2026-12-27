@@ -34,6 +34,7 @@ def _serialize_anomaly(a: Anomaly) -> dict:
         "severity": a.severity,
         "status": a.status,
         "evidence": a.evidence,
+        "is_backfill": a.is_backfill,
     }
 
 
@@ -69,10 +70,13 @@ def list_anomalies(
     db: Annotated[Session, Depends(get_db)],
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     severity: Annotated[str | None, Query()] = None,
+    include_backfill: Annotated[bool, Query()] = True,
 ) -> dict:
     verify_store_access(db, user.user_id, store_id, min_role="viewer")
 
     stmt = select(Anomaly).where(Anomaly.store_id == store_id)
+    if not include_backfill:
+        stmt = stmt.where(Anomaly.is_backfill.is_(False))
     if status_filter:
         stmt = stmt.where(Anomaly.status == status_filter)
     if severity:

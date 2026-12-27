@@ -10,8 +10,12 @@ Postgres mode (used in CI), enabled by setting both variables against a migrated
 """
 
 import os
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
+
+# Uploads and model artifacts written by jobs go to a throwaway directory, never the repo.
+os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="insightos-tests-")
 
 import jwt
 import pytest
@@ -24,6 +28,8 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.main import app
 from app.models import Base
+
+get_settings.cache_clear()
 
 TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
 PG_APP_URL = os.getenv("TEST_DATABASE_URL")

@@ -137,7 +137,12 @@ def handle_forecast_run(ctx: JobContext) -> dict[str, Any]:
 def handle_anomaly_detect(ctx: JobContext) -> dict[str, Any]:
     store = _store(ctx)
     created = detect_store_anomalies(ctx.db, store)
-    return {"detected_count": len(created), "data_version": store.data_version}
+    return {
+        # New alerts only; anomalies found further back in history are labeled backfill.
+        "detected_count": sum(1 for a in created if not a.is_backfill),
+        "backfill_count": sum(1 for a in created if a.is_backfill),
+        "data_version": store.data_version,
+    }
 
 
 def handle_store_refresh(ctx: JobContext) -> dict[str, Any]:
@@ -150,7 +155,8 @@ def handle_store_refresh(ctx: JobContext) -> dict[str, Any]:
     return {
         "forecast_run_id": str(run.id),
         "forecast_algorithm": run.algorithm,
-        "anomalies_detected": len(created),
+        "anomalies_detected": sum(1 for a in created if not a.is_backfill),
+        "anomalies_backfilled": sum(1 for a in created if a.is_backfill),
         "data_version": store.data_version,
     }
 

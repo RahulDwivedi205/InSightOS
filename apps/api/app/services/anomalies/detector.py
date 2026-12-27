@@ -1,146 +1,165 @@
-from datetime import timedelta
-from statistics import median
+"""Anomaly detection for a store (FR-05, PRD 7.2): store and category scopes, net sales and units.
 
+Scoring lives in app.ml.anomaly (shared with the offline benchmark). This module loads the store's
+complete daily aggregates, records each scan as an `anomaly_detection` model run, suppresses
+duplicates per (metric, scope, day), and labels alerts on days older than the latest week as
+historical backfill, so the first scan of a year of data does not raise dozens of "new" alerts.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date
+
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Anomaly, DailyMetric, Store
+from app.ml import config
+from app.ml.anomaly import build_scopes, detect_scope, severity
+from app.models import Anomaly, DailyMetric, ModelRun, Product, Store
 
-LOOKBACK_DAYS = 84  # 12 weeks
-MIN_SAME_WEEKDAY_SAMPLES = 3
-MIN_MAD_SCALE = 1.0
+MIN_DAYS = 14
+NOTE = "Statistical deviation from this scope's own recent same-weekday history; not a causal diagnosis."
+
+
+def _net(row) -> float:
+    return float(row.gross_minor - row.discount_minor - row.refunded_minor)
 
 
 def detect_store_anomalies(db: Session, store: Store) -> list[Anomaly]:
-    """Detect daily net_sales_minor and units anomalies using same-weekday median/MAD."""
     rows = (
-        db.execute(
-            select(DailyMetric)
-            .where(
-                DailyMetric.store_id == store.id,
-                DailyMetric.data_version == store.data_version,
-                DailyMetric.scope_type == "store",
-                DailyMetric.scope_key == "all",
-                DailyMetric.coverage_status == "complete",
-            )
-            .order_by(DailyMetric.date.asc())
-        )
-        .scalars()
-        .all()
-    )
-
-    if len(rows) < 14:
-        return []
-
-    # Preload existing alerts to suppress duplicates per (store, metric, scope, event_date)
-    existing_keys = {
-        (a.metric, a.scope_type, a.scope_key, a.event_date)
-        for a in db.execute(select(Anomaly).where(Anomaly.store_id == store.id)).scalars().all()
-    }
-
-    # Preload SKU-level breakdown for top contributor explanation
-    sku_rows = (
         db.execute(
             select(DailyMetric).where(
                 DailyMetric.store_id == store.id,
                 DailyMetric.data_version == store.data_version,
-                DailyMetric.scope_type == "sku",
+                DailyMetric.coverage_status == "complete",
+                DailyMetric.scope_type.in_(("store", "category", "sku")),
             )
         )
         .scalars()
         .all()
     )
-    skus_by_date: dict = {}
-    for sr in sku_rows:
-        skus_by_date.setdefault(sr.date, []).append(sr)
+    store_rows = sorted((r for r in rows if r.scope_type == "store"), key=lambda r: r.date)
+    if len(store_rows) < MIN_DAYS:
+        return []
+    dates = [r.date for r in store_rows]
+    index = {d: i for i, d in enumerate(dates)}
+    n = len(dates)
+
+    def arrays(source) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        sales, units, orders = np.zeros(n), np.zeros(n), np.zeros(n)
+        for r in source:
+            i = index.get(r.date)
+            if i is not None:  # only the store's complete days; a missing category day stays 0
+                sales[i], units[i], orders[i] = _net(r), r.units, r.order_count
+        return sales, units, orders
+
+    by_category: dict[str, list[DailyMetric]] = defaultdict(list)
+    by_sku_day: dict[date, list[DailyMetric]] = defaultdict(list)
+    for r in rows:
+        if r.scope_type == "category":
+            by_category[r.scope_key].append(r)
+        elif r.scope_type == "sku":
+            by_sku_day[r.date].append(r)
+    first_sale = {
+        k: index[min(r.date for r in v)] for k, v in by_category.items() if any(r.date in index for r in v)
+    }
+    categories = {k: arrays(v) for k, v in by_category.items() if k in first_sale}
+    sku_category = dict(
+        db.execute(select(Product.sku, Product.category).where(Product.store_id == store.id)).all()
+    )
+
+    existing = {
+        (a.metric, a.scope_type, a.scope_key, a.event_date)
+        for a in db.execute(select(Anomaly).where(Anomaly.store_id == store.id)).scalars()
+    }
+    latest = dates[-1]
+    run = ModelRun(
+        workspace_id=store.workspace_id,
+        store_id=store.id,
+        task="anomaly_detection",
+        algorithm=config.DETECTOR,
+        version=config.ANOMALY_VERSION,
+        cutoff_date=latest,
+        data_version=store.data_version,
+        metrics={},
+        status="succeeded",
+    )
+    db.add(run)
+    db.flush()
 
     created: list[Anomaly] = []
-
-    for idx, row in enumerate(rows):
-        window_start = row.date - timedelta(days=LOOKBACK_DAYS)
-        same_wd_history = [
-            r
-            for r in rows[:idx]
-            if r.date >= window_start and r.date.weekday() == row.date.weekday()
-        ]
-        if len(same_wd_history) < MIN_SAME_WEEKDAY_SAMPLES:
-            continue
-
-        for metric_name, obs_val, hist_vals in (
-            (
-                "net_sales_minor",
-                float(row.gross_minor - row.discount_minor - row.refunded_minor),
-                [float(h.gross_minor - h.discount_minor - h.refunded_minor) for h in same_wd_history],
-            ),
-            (
-                "units",
-                float(row.units),
-                [float(h.units) for h in same_wd_history],
-            ),
-        ):
-            key = (metric_name, "store", "all", row.date)
-            if key in existing_keys:
+    scopes = build_scopes(dates, arrays(store_rows), categories)
+    for scope in scopes:
+        # A category's first weeks have no history of their own: don't judge its launch.
+        start = first_sale.get(scope.scope_key, 0) + 28 if scope.scope_type == "category" else 0
+        for metric, i, s, rule in detect_scope(scope):
+            if i < start:
                 continue
-
-            med = float(median(hist_vals))
-            abs_devs = [abs(v - med) for v in hist_vals]
-            mad = float(median(abs_devs))
-            scale = max(1.4826 * mad, max(abs(med) * 0.10, MIN_MAD_SCALE))
-            robust_z = (obs_val - med) / scale
-
-            if abs(robust_z) < 3.0:
+            day = dates[i]
+            key = (metric, scope.scope_type, scope.scope_key, day)
+            if key in existing:
                 continue
-
-            # Materiality check: ignore tiny absolute deviations
-            if metric_name == "units" and abs(obs_val - med) < 3:
-                continue
-            if metric_name == "net_sales_minor" and abs(obs_val - med) < 1000:
-                continue
-
-            severity = "high" if abs(robust_z) >= 5.0 else ("medium" if abs(robust_z) >= 3.8 else "low")
-            direction = "spike" if obs_val > med else "drop"
-            pct_dev = ((obs_val - med) / med * 100.0) if med != 0 else None
-
-            day_skus = sorted(
-                skus_by_date.get(row.date, []),
-                key=lambda s: -(s.gross_minor - s.discount_minor - s.refunded_minor),
-            )[:3]
-            top_skus = [
-                {
-                    "sku": s.scope_key,
-                    "units": s.units,
-                    "net_sales_minor": s.gross_minor - s.discount_minor - s.refunded_minor,
-                }
-                for s in day_skus
+            observed = (scope.net_sales if metric == "net_sales_minor" else scope.units)[i]
+            expected = float(s.expected[i])
+            z = float(s.z[i])
+            contributors = [
+                r for r in by_sku_day.get(day, [])
+                if scope.scope_type == "store" or sku_category.get(r.scope_key) == scope.scope_key
             ]
-
+            top = sorted(contributors, key=lambda r: -_net(r))[:3]
+            quality = ["few_samples"] if s.samples[i] < config.SEVERITY_MIN_SAMPLES else []
             anomaly = Anomaly(
                 workspace_id=store.workspace_id,
                 store_id=store.id,
-                run_id=None,
-                event_date=row.date,
-                scope_type="store",
-                scope_key="all",
-                metric=metric_name,
-                observed=round(obs_val, 2),
-                expected=round(med, 2),
-                score=round(abs(robust_z), 2),
-                severity=severity,
+                run_id=run.id,
+                event_date=day,
+                scope_type=scope.scope_type,
+                scope_key=scope.scope_key,
+                metric=metric,
+                observed=round(float(observed), 2),
+                expected=round(expected, 2),
+                score=round(abs(z), 2),
+                severity=severity(float(observed), expected, int(s.samples[i])),
                 status="open",
+                is_backfill=(latest - day).days > config.BACKFILL_AFTER_DAYS,
                 evidence={
-                    "rule": "same_weekday_median_mad",
-                    "direction": direction,
-                    "deviation_pct": round(pct_dev, 2) if pct_dev is not None else None,
-                    "lookback_samples": len(same_wd_history),
-                    "mad": round(mad, 2),
-                    "top_contributors": top_skus,
-                    "note": "Statistical deviation from trailing same-weekday baseline; not a causal diagnosis.",
+                    "rule": rule,
+                    "detector": config.DETECTOR,
+                    "model_version": config.ANOMALY_VERSION,
+                    "direction": "spike" if observed > expected else "drop",
+                    "deviation_pct": round((observed - expected) / expected * 100, 2) if expected else None,
+                    "robust_z": round(z, 2),
+                    "lookback_samples": int(s.samples[i]),
+                    "mad": round(float(s.mad[i]), 2),
+                    "expected_orders": round(float(s.expected_orders[i]), 1),
+                    "data_quality": quality,
+                    "top_contributors": [
+                        {"sku": r.scope_key, "units": r.units, "net_sales_minor": int(_net(r))} for r in top
+                    ],
+                    "note": NOTE,
                 },
             )
             db.add(anomaly)
-            existing_keys.add(key)
+            existing.add(key)
             created.append(anomaly)
 
+    run.metrics = {
+        "detector": config.DETECTOR,
+        "scopes": len(scopes),
+        "days": n,
+        "new_alerts": sum(1 for a in created if not a.is_backfill),
+        "backfill_alerts": sum(1 for a in created if a.is_backfill),
+        "config": {
+            "lookback_days": config.ANOMALY_LOOKBACK_DAYS,
+            "robust_z_alert": config.ROBUST_Z_ALERT,
+            "log_scale": config.ANOMALY_LOG_SCALE,
+            "level_adjust": config.ANOMALY_LEVEL_ADJUST,
+            "low_volume_orders": config.LOW_VOLUME_ORDERS,
+            "materiality": config.MATERIALITY,
+        },
+    }
     db.commit()
     for a in created:
         db.refresh(a)
