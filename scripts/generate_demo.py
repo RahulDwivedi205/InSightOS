@@ -63,7 +63,7 @@ def generate(out_dir: Path, num_orders: int, days: int, seed: int) -> None:
             num_lines = rng.randint(1, 3)
             for ln in range(1, num_lines + 1):
                 line_id = f"L-{i}-{ln}"
-                sku, _, price = rng.choice(products)
+                sku, _, _, price = rng.choice(products)
                 qty = rng.randint(1, 4)
                 disc = round(price * qty * rng.choice([0.0, 0.0, 0.05, 0.10]), 2)
                 wi.writerow([order_id, line_id, sku, qty, f"{price:.2f}", f"{disc:.2f}"])

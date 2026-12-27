@@ -44,7 +44,8 @@ def test_end_to_end_journey_and_audited_deletion(client):
         json={"horizon_days": 7, "scope_type": "store", "scope_key": "all"},
         headers=headers,
     )
-    assert fc.status_code == 201
+    assert fc.status_code == 202
+    assert fc.json()["status"] == "succeeded"
 
     # 5. Analyst
     sess_id = client.post(

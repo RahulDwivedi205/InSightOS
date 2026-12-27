@@ -109,6 +109,7 @@ def api(db_engines, tmp_path) -> Iterator[TestClient]:
         supabase_jwt_secret=TEST_JWT_SECRET,
         supabase_jwt_audience="authenticated",
         storage_local_root=str(tmp_path / "quarantine"),
+        jobs_inline=True,  # jobs run inside the request; the queue path is tested separately
     )
     with TestClient(app) as test_client:
         yield test_client

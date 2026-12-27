@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.supabase import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
-from app.models import Anomaly, AuditEvent, Store
-from app.services.anomalies.detector import detect_store_anomalies
+from app.jobs.service import create_job, dispatch, find_active_job, serialize_job
+from app.models import Anomaly, AuditEvent
 
 router = APIRouter(tags=["anomalies"])
 
@@ -36,21 +37,29 @@ def _serialize_anomaly(a: Anomaly) -> dict:
     }
 
 
-@router.post("/stores/{store_id}/anomalies/detect", status_code=status.HTTP_201_CREATED)
+@router.post("/stores/{store_id}/anomalies/detect", status_code=status.HTTP_202_ACCEPTED)
 def run_anomaly_detection(
     store_id: UUID,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
-    verify_store_access(db, user.user_id, store_id, min_role="editor")
-    store = db.get(Store, store_id)
-    assert store is not None
-
-    created = detect_store_anomalies(db, store)
-    return {
-        "detected_count": len(created),
-        "anomalies": [_serialize_anomaly(a) for a in created],
-    }
+    """Queue anomaly scoring. Poll GET /jobs/{id}; result holds detected_count."""
+    ctx = verify_store_access(db, user.user_id, store_id, min_role="editor")
+    active = find_active_job(db, store_id, "anomaly.detect")
+    if active is not None:
+        return serialize_job(active)
+    job = create_job(
+        db,
+        workspace_id=ctx.workspace_id,
+        store_id=store_id,
+        job_type="anomaly.detect",
+        payload={"requested_by": user.user_id},
+    )
+    db.commit()
+    dispatch(db, job, settings)
+    db.refresh(job)
+    return serialize_job(job)
 
 
 @router.get("/stores/{store_id}/anomalies")

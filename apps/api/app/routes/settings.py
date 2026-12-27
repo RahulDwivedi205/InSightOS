@@ -13,6 +13,7 @@ from app.auth.supabase import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access, verify_workspace_access
 from app.core.errors import AppError
 from app.db.session import get_db
+from app.jobs.service import recover_import_state
 from app.models import (
     Anomaly,
     AuditEvent,
@@ -104,6 +105,13 @@ def delete_import(
     if imp.status == "canceled":
         # Idempotent: a repeated delete changes nothing.
         return {"status": "deleted", "import_id": str(imp.id), "data_version": store.data_version}
+    recover_import_state(db, imp)
+    if imp.status in ("validating", "queued", "processing"):
+        raise AppError(
+            status_code=409,
+            code="import_in_progress",
+            message="This import is being processed. Delete it once processing finishes.",
+        )
 
     rollback_counts = {"deleted": 0, "restored": 0}
     if imp.status == "succeeded":
@@ -136,7 +144,9 @@ def delete_import(
     db.commit()
 
     # Raw upload files are no longer needed once the import is removed.
-    shutil.rmtree(get_import_dir(imp.workspace_id, imp.store_id, imp.id), ignore_errors=True)
+    shutil.rmtree(
+        get_import_dir(imp.workspace_id, imp.store_id, imp.id, create=False), ignore_errors=True
+    )
     return {
         "status": "deleted",
         "import_id": str(imp.id),

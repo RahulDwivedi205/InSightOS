@@ -76,19 +76,22 @@ def test_full_import_pipeline_and_idempotency(client):
 
     # 3. Validate
     val = test_client.post(f"/api/v1/imports/{imp_id}/validate", headers=headers)
-    assert val.status_code == 200
-    assert val.json()["status"] == "awaiting_confirmation"
-    assert val.json()["counts"]["errors"] == 0
+    assert val.status_code == 202
+    assert val.json()["job"]["status"] == "succeeded"
+    assert val.json()["import"]["status"] == "awaiting_confirmation"
+    assert val.json()["import"]["counts"]["errors"] == 0
 
     # 4. Confirm (twice -> idempotent)
     conf1 = test_client.post(f"/api/v1/imports/{imp_id}/confirm", headers=headers)
-    assert conf1.status_code == 200
-    assert conf1.json()["status"] == "succeeded"
-    assert conf1.json()["data_version"] == 1
+    assert conf1.status_code == 202
+    assert conf1.json()["job"]["type"] == "import.commit"
+    assert conf1.json()["import"]["status"] == "succeeded"
+    assert conf1.json()["import"]["data_version"] == 1
 
     conf2 = test_client.post(f"/api/v1/imports/{imp_id}/confirm", headers=headers)
     assert conf2.status_code == 200
-    assert conf2.json()["data_version"] == 1
+    assert conf2.json()["job"] is None
+    assert conf2.json()["import"]["data_version"] == 1
 
     # 5. Verify daily_metrics reconcile to expected_metrics.json
     expected = json.loads((FIXTURE_DIR / "expected_metrics.json").read_text())
@@ -132,8 +135,8 @@ def test_validation_rejects_bad_currency_and_bad_amount(client):
     )
 
     val = test_client.post(f"/api/v1/imports/{imp_id}/validate", headers=headers)
-    assert val.status_code == 200
-    body = val.json()
+    assert val.status_code == 202
+    body = val.json()["import"]
     assert body["status"] == "failed"
     assert body["counts"]["errors"] == 1
     assert body["counts"]["validation_errors"][0]["code"] == "currency_mismatch"

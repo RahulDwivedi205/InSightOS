@@ -51,8 +51,10 @@ def _import(c: TestClient, store_id: str, files: dict[str, str]) -> str:
             headers=HEADERS,
         )
         assert r.status_code == 200
-    assert c.post(f"/api/v1/imports/{imp}/validate", headers=HEADERS).json()["status"] == "awaiting_confirmation"
-    assert c.post(f"/api/v1/imports/{imp}/confirm", headers=HEADERS).json()["status"] == "succeeded"
+    val = c.post(f"/api/v1/imports/{imp}/validate", headers=HEADERS).json()
+    assert val["import"]["status"] == "awaiting_confirmation", val
+    conf = c.post(f"/api/v1/imports/{imp}/confirm", headers=HEADERS).json()
+    assert conf["import"]["status"] == "succeeded", conf
     return imp
 
 
@@ -192,10 +194,14 @@ def test_sku_forecast_counts_zero_sales_days(client):
     store_id = _store(c)
     _seed_metrics(sf, store_id, days=100, sku_every=4)
 
-    body = c.post(
+    job = c.post(
         f"/api/v1/stores/{store_id}/forecast-runs",
         json={"horizon_days": 7, "scope_type": "sku", "scope_key": "SKU-S"},
         headers=HEADERS,
+    ).json()
+    assert job["status"] == "succeeded", job
+    body = c.get(
+        f"/api/v1/stores/{store_id}/forecasts?scope_type=sku&scope_key=SKU-S", headers=HEADERS
     ).json()
     # Day 0 to day 99: 100 observations, 25 with sales. Before the fix only the 25 sale
     # days were counted and the series was wrongly judged sparse.
@@ -316,7 +322,7 @@ def test_analyst_forecast_scope(client):
                 f"/api/v1/stores/{store_id}/forecast-runs",
                 json={"horizon_days": 14, "scope_type": scope_type, "scope_key": scope_key},
                 headers=HEADERS,
-            ).status_code == 201
+            ).json()["status"] == "succeeded"
         db.expire_all()
 
         r = run_grounded_analyst(db, store, "What will Drinkware sell next week?", today=date(2026, 12, 3))

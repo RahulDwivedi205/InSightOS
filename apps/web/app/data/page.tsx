@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiRequest, type ImportRecord } from "@/lib/api";
+import { describeJob, waitForJob, type ImportJobResponse } from "@/lib/jobs";
 
 const FILE_KINDS = ["orders", "order_items", "products", "refunds"] as const;
 type FileKind = (typeof FILE_KINDS)[number];
@@ -14,6 +15,7 @@ export default function DataPage() {
   const [history, setHistory] = useState<ImportRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [jobNote, setJobNote] = useState<string | null>(null);
 
   useEffect(() => {
     const t = window.localStorage.getItem("insightos_token") ?? "";
@@ -66,14 +68,23 @@ export default function DataPage() {
         });
       }
 
-      const validated = await apiRequest<ImportRecord>(`/imports/${imp.id}/validate`, token, {
+      const queued = await apiRequest<ImportJobResponse>(`/imports/${imp.id}/validate`, token, {
         method: "POST",
       });
-      setActiveImport(validated);
+      setActiveImport(queued.import);
+      if (queued.job) {
+        setJobNote(describeJob(queued.job));
+        // A failed validation is not an error here: the import carries the row-level errors.
+        await waitForJob(queued.job, token, { onProgress: (j) => setJobNote(describeJob(j)) }).catch(
+          () => undefined
+        );
+      }
+      setActiveImport(await apiRequest<ImportRecord>(`/imports/${imp.id}`, token));
       await refreshHistory(token, storeId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload & validation failed.");
     } finally {
+      setJobNote(null);
       setBusy(false);
     }
   }
@@ -83,16 +94,22 @@ export default function DataPage() {
     setError(null);
     setBusy(true);
     try {
-      const committed = await apiRequest<ImportRecord>(
+      const queued = await apiRequest<ImportJobResponse>(
         `/imports/${activeImport.id}/confirm`,
         token,
         { method: "POST" }
       );
-      setActiveImport(committed);
+      setActiveImport(queued.import);
+      if (queued.job) {
+        setJobNote(describeJob(queued.job));
+        await waitForJob(queued.job, token, { onProgress: (j) => setJobNote(describeJob(j)) });
+      }
+      setActiveImport(await apiRequest<ImportRecord>(`/imports/${activeImport.id}`, token));
       await refreshHistory(token, storeId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to confirm import.");
     } finally {
+      setJobNote(null);
       setBusy(false);
     }
   }
@@ -108,6 +125,16 @@ export default function DataPage() {
           idempotently.
         </p>
       </div>
+
+      {jobNote && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-800"
+        >
+          {jobNote}
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
