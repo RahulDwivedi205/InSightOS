@@ -46,10 +46,11 @@ def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
     assert sparse_job["status"] == "succeeded"
     sparse_body = test_client.get(f"/api/v1/stores/{store_id}/forecasts", headers=headers_a).json()
     assert sparse_body["run_id"] == sparse_job["result"]["run_id"]
-    assert sparse_body["algorithm"] == "seasonal_naive_fallback"
+    # The demo covers 3 days: a cold start shows "insufficient data", not an invented forecast.
+    assert sparse_body["algorithm"] == "insufficient_data"
     assert sparse_body["metrics"]["eligible"] is False
     assert sparse_body["metrics"]["calibrated_80_interval"] is False
-    assert len(sparse_body["points"]) == 7
+    assert sparse_body["points"] == []
 
     # 2. Seed 95 days of daily_metrics at data_version=2 with 1 spike on day 90
     with session_factory() as db:
@@ -93,13 +94,17 @@ def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
     assert elig_job["status"] == "succeeded"
     elig_body = test_client.get(f"/api/v1/stores/{store_id}/forecasts", headers=headers_a).json()
     assert elig_body["run_id"] == elig_job["result"]["run_id"]
-    assert elig_body["metrics"]["eligible"] is True
-    assert elig_body["metrics"]["calibrated_80_interval"] is True
+    m = elig_body["metrics"]
+    assert m["eligible"] is True
+    assert elig_body["version"] == "fc-2.0.0"
+    assert m["benchmark"]["strongest_baseline"] in ("last_value", "seasonal_naive", "mean_7")
     assert len(elig_body["points"]) == 14
+    # 95 days of one series leaves too few validation residuals to calibrate: no band is claimed
+    # (PRD 7.1). The calibrated path is covered in test_ml.py on a longer, noisier series.
+    assert m["calibrated_80_interval"] is False
     for pt in elig_body["points"]:
         assert pt["point_units"] >= 0
-        assert pt["lower_units"] is not None and pt["upper_units"] is not None
-        assert pt["lower_units"] <= pt["point_units"] <= pt["upper_units"]
+        assert pt["lower_units"] is None and pt["upper_units"] is None
 
     # GET latest forecast
     latest = test_client.get(f"/api/v1/stores/{store_id}/forecasts", headers=headers_a)

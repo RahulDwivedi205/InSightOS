@@ -19,10 +19,12 @@ function ErrorBar({ label, value, max, strong }: { label: string; value: number;
   );
 }
 
-/** Puts the model's error next to that of the simplest possible guess: same as last week. */
+/** Puts the model's error next to that of the best simple rule on the same held-out days. */
 export function Reliability({ run }: { run: ForecastRun }) {
   const { metrics } = run;
   const { wape, baseline_wape: baseline } = metrics;
+  const rule = metrics.strongest_baseline_label ?? "repeating last week";
+  const ruleTitle = rule.charAt(0).toUpperCase() + rule.slice(1);
   const better = wape != null && baseline != null && wape < baseline;
   return (
     <Panel
@@ -35,12 +37,12 @@ export function Reliability({ run }: { run: ForecastRun }) {
             <>
               <p className="mb-5 text-[17px] leading-snug">
                 {better
-                  ? "On past days, it missed by less than repeating last week would have."
-                  : "On past days, repeating last week was just as good, so that is what it uses."}
+                  ? `On held-out past days, it missed by less than the best simple rule (${rule}).`
+                  : `On held-out past days, no model beat the best simple rule (${rule}) by enough, so that is what it uses.`}
               </p>
               <dl className="space-y-4">
                 <ErrorBar label="This forecast (WAPE)" value={wape} max={Math.max(wape, baseline, 0.01)} strong />
-                <ErrorBar label="Repeating last week (baseline WAPE)" value={baseline} max={Math.max(wape, baseline, 0.01)} />
+                <ErrorBar label={`${ruleTitle} (baseline WAPE)`} value={baseline} max={Math.max(wape, baseline, 0.01)} />
               </dl>
             </>
           )}

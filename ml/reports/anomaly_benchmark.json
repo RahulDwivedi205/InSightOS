@@ -1,0 +1,93 @@
+{
+  "benchmark": "anomaly",
+  "anomaly_version": "an-2.0.0",
+  "dataset": {
+    "generator": "synthetic-1.0.0",
+    "seed": 7202,
+    "stores": 20,
+    "days": 365,
+    "holdout_fraction": 0.2,
+    "sha256": "81c70bde2781b71c5fae7c3911c1a3321786153df6275208ebe738e547949d07"
+  },
+  "config": {
+    "lookback_days": 84,
+    "robust_z_alert": 5.0,
+    "robust_z_support": 4.5,
+    "materiality": {
+      "units": {
+        "absolute": 3.0,
+        "relative": 0.2
+      },
+      "net_sales_minor": {
+        "absolute": 1000.0,
+        "relative": 0.2
+      }
+    },
+    "iforest": {
+      "n_estimators": 100,
+      "contamination": 0.03,
+      "random_state": 20261228
+    },
+    "iforest_refit_days": 28
+  },
+  "targets": {
+    "f1_min": 0.8,
+    "false_alerts_per_store_week_max": 2.0
+  },
+  "results": {
+    "baseline": {
+      "precision": 0.7733,
+      "recall": 0.8155,
+      "f1": 0.7939,
+      "false_alerts_per_store_week": 0.163,
+      "mean_time_to_detect_days": 0.01,
+      "events": 103,
+      "events_detected": 84,
+      "true_positive_alerts": 116,
+      "false_alerts": 34,
+      "neutral_alerts": 189,
+      "false_alerts_on_unlabeled_promotions": 4,
+      "recall_by_kind": {
+        "spike": 0.7551,
+        "drop": 0.8704
+      }
+    },
+    "iforest": {
+      "precision": 0.1915,
+      "recall": 0.8544,
+      "f1": 0.3128,
+      "false_alerts_per_store_week": 2.6322,
+      "mean_time_to_detect_days": 0.0,
+      "events": 103,
+      "events_detected": 88,
+      "true_positive_alerts": 130,
+      "false_alerts": 549,
+      "neutral_alerts": 265,
+      "false_alerts_on_unlabeled_promotions": 64,
+      "recall_by_kind": {
+        "spike": 0.8776,
+        "drop": 0.8333
+      }
+    },
+    "combined": {
+      "precision": 0.6743,
+      "recall": 0.8252,
+      "f1": 0.7422,
+      "false_alerts_per_store_week": 0.2733,
+      "mean_time_to_detect_days": 0.01,
+      "events": 103,
+      "events_detected": 85,
+      "true_positive_alerts": 118,
+      "false_alerts": 57,
+      "neutral_alerts": 200,
+      "false_alerts_on_unlabeled_promotions": 9,
+      "recall_by_kind": {
+        "spike": 0.7755,
+        "drop": 0.8704
+      }
+    }
+  },
+  "recommended_detector": "baseline",
+  "deployed_detector": "baseline",
+  "runtime_seconds": 120.9
+}

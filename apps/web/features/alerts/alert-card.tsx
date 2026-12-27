@@ -66,11 +66,21 @@ export function AlertCard({
           </Tag>
           <span className="text-[14px] text-smoke">{alert.status}</span>
         </div>
+        {alert.is_backfill && (
+          <p className="mt-2">
+            <Tag tone="neutral">Historical</Tag>
+          </p>
+        )}
       </div>
       <div className="min-w-0">
         <p className="mb-4 flex items-center gap-2 text-[18px] font-semibold">
           <Arrow className="h-5 w-5" aria-hidden="true" />
           {metricLabel(alert.metric)}
+          {alert.scope_type !== "store" && (
+            <span className="font-normal">
+              · {alert.scope_type} {alert.scope_key}
+            </span>
+          )}
           <span className="font-normal text-smoke">({alert.evidence.direction ?? "deviation"})</span>
         </p>
         <Gauge alert={alert} />

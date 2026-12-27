@@ -19,6 +19,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
@@ -385,6 +386,10 @@ class Anomaly(Base, UUIDPrimaryKeyMixin):
     severity: Mapped[str] = mapped_column(String(16), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
     evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    # Found by scanning history after the fact (FR-05): labeled, and not raised as a new alert.
+    is_backfill: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
+    )
 
     __table_args__ = (
         ForeignKeyConstraint(

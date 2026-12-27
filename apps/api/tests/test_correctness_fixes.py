@@ -313,10 +313,24 @@ def test_analyst_routing_and_periods(client):
         db.close()
 
 
+def _add_history(db, store, days: int, before: date) -> None:
+    """Earlier daily rows so each scope has enough history to forecast (cold start needs 14)."""
+    for i in range(1, days + 1):
+        d = before - timedelta(days=i)
+        for scope_type, key in (("store", "all"), ("category", "Drinkware"), ("sku", "SKU-B")):
+            db.add(DailyMetric(
+                workspace_id=store.workspace_id, store_id=store.id, date=d, scope_type=scope_type,
+                scope_key=key, gross_minor=5000, units=4 + i % 3, order_count=2,
+                data_version=store.data_version,
+            ))
+    db.commit()
+
+
 def test_analyst_forecast_scope(client):
     c, sf = client
     db, store, store_id = _analyst_store(c, sf)
     try:
+        _add_history(db, store, days=21, before=date(2026, 12, 1))
         for scope_type, scope_key in (("store", "all"), ("category", "Drinkware"), ("sku", "SKU-B")):
             assert c.post(
                 f"/api/v1/stores/{store_id}/forecast-runs",

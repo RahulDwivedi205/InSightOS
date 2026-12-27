@@ -35,7 +35,9 @@ export function useAlerts() {
       });
       const finished = await waitForJob(job, token);
       const found = Number(finished.result?.detected_count ?? 0);
-      setMessage(found ? `${plural(found, "new alert")} found.` : "Scan finished. No new alerts.");
+      const older = Number(finished.result?.backfill_count ?? 0);
+      const history = older ? ` ${plural(older, "earlier event")} in your history, marked Historical.` : "";
+      setMessage((found ? `${plural(found, "new alert")} found.` : "Scan finished. No new alerts.") + history);
       await list.reload();
     });
 
