@@ -1,17 +1,7 @@
-import jwt
 import pytest
 
 from app.models import Membership, User
-
-TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
-
-
-def make_token(user_id: str, email: str) -> str:
-    return jwt.encode(
-        {"sub": user_id, "email": email, "aud": "authenticated"},
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
+from tests.conftest import make_token
 
 
 @pytest.fixture()

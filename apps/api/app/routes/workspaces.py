@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.supabase import AuthenticatedUser, get_current_user
+from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access, verify_workspace_access
 from app.db.session import get_db, set_tenant_context
 from app.models import AuditEvent, Membership, Store, User, Workspace

@@ -35,8 +35,31 @@ class Workspace(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 class User(Base, TimestampMixin):
     __tablename__ = "users"
 
-    id: Mapped[str] = mapped_column(String(128), primary_key=True)  # Supabase auth subject
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)  # token subject
     display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Stored lower-cased; null only for accounts created before InsightOS ran its own sign-in.
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True, unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Argon2id
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuthSession(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """One signed-in device. Holds the SHA-256 of its current refresh token, never the token;
+    each refresh revokes the row and starts a new one (rotation)."""
+
+    __tablename__ = "auth_sessions"
+
+    user_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set when revoked by a refresh (vs logout): tells a benign two-tab race from token theft.
+    replaced_by: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(256), nullable=True)
+
+    __table_args__ = (Index("ix_auth_sessions_user", "user_id"),)
 
 
 class Membership(Base, TimestampMixin):

@@ -4,7 +4,6 @@ analyst period parsing and intent routing (FR-06)."""
 from datetime import date, timedelta
 from uuid import UUID
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -12,16 +11,9 @@ from sqlalchemy import func, select
 from app.models import Customer, DailyMetric, Order, OrderItem, Product, Refund, Store
 from app.services.analyst.agent import run_grounded_analyst
 from app.services.analyst.periods import parse_period
+from tests.conftest import make_token
 
-TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
-HEADERS = {
-    "Authorization": "Bearer "
-    + jwt.encode(
-        {"sub": "owner-1", "email": "o@example.com", "aud": "authenticated"},
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
-}
+HEADERS = {"Authorization": "Bearer " + make_token("owner-1", "o@example.com")}
 
 
 @pytest.fixture()

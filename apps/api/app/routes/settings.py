@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.auth.supabase import AuthenticatedUser, get_current_user
+from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access, verify_workspace_access
 from app.core.errors import AppError
 from app.db.session import get_db

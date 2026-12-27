@@ -6,10 +6,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import jwt
 from fastapi.testclient import TestClient
 
-from app.auth.supabase import verify_supabase_token
+from app.auth.tokens import issue_access_token, verify_access_token
 from app.core.config import Settings
 from app.main import app
 
@@ -31,17 +30,13 @@ def test_health_endpoint():
     assert body["request_id"].startswith("req_")
 
 
-def test_supabase_jwt_verification():
-    secret = "test-super-secret-jwt-key-32bytes"
-    settings = Settings(supabase_jwt_secret=secret, supabase_jwt_audience="authenticated")
-    token = jwt.encode(
-        {"sub": "user-uuid-123", "email": "merchant@example.com", "aud": "authenticated"},
-        secret,
-        algorithm="HS256",
-    )
-    user = verify_supabase_token(token, settings)
+def test_access_token_round_trip():
+    settings = Settings(auth_jwt_secret="test-super-secret-jwt-key-32bytes")
+    token, ttl = issue_access_token("user-uuid-123", "merchant@example.com", settings)
+    user = verify_access_token(token, settings)
     assert user.user_id == "user-uuid-123"
     assert user.email == "merchant@example.com"
+    assert ttl == 15 * 60
 
 
 def test_mini_store_fixture_reconciles_to_expected_metrics():

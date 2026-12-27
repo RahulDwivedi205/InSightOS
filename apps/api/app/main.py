@@ -5,11 +5,13 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth.tokens import MIN_SECRET_BYTES
 from app.core.config import get_settings
 from app.core.errors import AppError, app_error_handler
 from app.routes.analyst import router as analyst_router
 from app.routes.analytics import router as analytics_router
 from app.routes.anomalies import router as anomalies_router
+from app.routes.auth import router as auth_router
 from app.routes.forecasts import router as forecasts_router
 from app.routes.health import router as health_router
 from app.routes.imports import router as imports_router
@@ -24,6 +26,8 @@ def create_app() -> FastAPI:
     settings = get_settings()
     if settings.api_env == "production" and settings.jobs_inline:
         raise RuntimeError("JOBS_INLINE must be false in production: jobs belong on the worker.")
+    if settings.api_env == "production" and len(settings.auth_jwt_secret.encode()) < MIN_SECRET_BYTES:
+        raise RuntimeError(f"AUTH_JWT_SECRET must be set to at least {MIN_SECRET_BYTES} random bytes in production.")
     app = FastAPI(
         title="InsightOS API",
         version="0.2.0",
@@ -64,6 +68,7 @@ def create_app() -> FastAPI:
 
     app.add_exception_handler(AppError, app_error_handler)
     app.include_router(health_router, prefix="/api/v1")
+    app.include_router(auth_router, prefix="/api/v1")
     app.include_router(workspaces_router, prefix="/api/v1")
     app.include_router(imports_router, prefix="/api/v1")
     app.include_router(jobs_router, prefix="/api/v1")

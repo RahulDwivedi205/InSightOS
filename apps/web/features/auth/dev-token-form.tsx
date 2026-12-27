@@ -2,7 +2,7 @@ import { useState } from "react";
 import { TextField } from "@/components/ui";
 import { devTokenAllowed, saveToken } from "@/lib/session";
 
-/** Local testing only: lets a developer use a token without Supabase. */
+/** Local testing only: lets a developer paste an access token instead of logging in. */
 export function DevTokenForm({ onSaved }: { onSaved?: () => void }) {
   const [token, setToken] = useState("");
   const [saved, setSaved] = useState(false);
@@ -26,7 +26,7 @@ export function DevTokenForm({ onSaved }: { onSaved?: () => void }) {
           autoComplete="off"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          placeholder="Paste Supabase JWT"
+          placeholder="Paste an access token"
           className="min-w-0 flex-1"
         />
         <button type="submit" className="btn btn-line">

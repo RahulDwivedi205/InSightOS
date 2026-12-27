@@ -8,7 +8,6 @@ import { Notice, PageHeader, SelectField, SweepButton, TextField } from "@/compo
 import { DevTokenForm } from "@/features/auth/dev-token-form";
 import { useSignIn } from "@/features/auth/use-sign-in";
 import { CURRENCIES, TIMEZONES } from "@/lib/options";
-import { supabaseConfigured } from "@/lib/session";
 import { SetupReceipt } from "./setup-receipt";
 import { useOnboarding } from "./use-onboarding";
 
@@ -33,33 +32,26 @@ function SignInStep() {
   const [password, setPassword] = useState("");
   return (
     <div className="space-y-4">
-      {supabaseConfigured ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit("signin", email, password);
-          }}
-          className="space-y-4"
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField id="email" label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <TextField id="password" label="Password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </div>
-          <div className="flex gap-2">
-            <button type="submit" disabled={busy} className="btn btn-dark">
-              Sign In
-            </button>
-            <button type="button" disabled={busy || !email || !password} onClick={() => submit("signup", email, password)} className="btn btn-line">
-              Sign Up
-            </button>
-          </div>
-        </form>
-      ) : (
-        <Notice tone="warning">
-          Supabase URL/Anon Key not set in <code className="font-mono">.env.local</code>. You can
-          paste a Bearer JWT below for local testing.
-        </Notice>
-      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit("signin", email, password);
+        }}
+        className="space-y-4"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField id="email" label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <TextField id="password" label="Password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <div className="flex gap-2">
+          <button type="submit" disabled={busy} className="btn btn-dark">
+            Sign In
+          </button>
+          <button type="button" disabled={busy || !email || !password} onClick={() => submit("signup", email, password)} className="btn btn-line">
+            Sign Up
+          </button>
+        </div>
+      </form>
       {error && <Notice tone="error">{error}</Notice>}
       {status && <p role="status" className="text-[14px] font-medium text-moss">{status}</p>}
       <DevTokenForm />
@@ -84,7 +76,7 @@ export function Onboarding() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_310px]">
         <ol className="rounded-panel bg-white px-5 sm:px-8">
-          <Step n={1} title="Sign in" done={o.signedIn} hint={o.signedIn ? "This browser has a saved session." : "With your Supabase account."}>
+          <Step n={1} title="Sign in" done={o.signedIn} hint={o.signedIn ? "This browser has a saved session." : "With your InsightOS account."}>
             <SignInStep />
           </Step>
 

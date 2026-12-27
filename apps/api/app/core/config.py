@@ -27,11 +27,13 @@ class Settings(BaseSettings):
     job_queue_name: str = "insightos"
     job_timeout_seconds: int = 900
 
-    # Supabase Auth
-    supabase_url: str = ""
-    supabase_jwt_secret: str = ""
-    supabase_jwks_url: str = ""
-    supabase_jwt_audience: str = "authenticated"
+    # Sign-in: InsightOS issues its own tokens. The secret signs access tokens and must be at
+    # least 32 random bytes in production, e.g. `python -c "import secrets;print(secrets.token_urlsafe(48))"`.
+    auth_jwt_secret: str = ""
+    auth_access_token_minutes: int = 15
+    auth_refresh_token_days: int = 30
+    # "redis" shares login attempt counters across API processes; "memory" is per process.
+    auth_rate_limit_backend: str = "redis"
 
     @property
     def cors_origins_list(self) -> list[str]:

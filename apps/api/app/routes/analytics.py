@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.auth.supabase import AuthenticatedUser, get_current_user
+from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
 from app.core.errors import AppError
 from app.db.session import get_db
