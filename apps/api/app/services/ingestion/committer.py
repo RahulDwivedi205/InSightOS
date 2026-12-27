@@ -1,9 +1,37 @@
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Import, ImportLineage, Order, OrderItem, Product, Refund, Store
 from app.services.ingestion.validator import StagedImportData
 from app.services.metrics.aggregator import recompute_daily_metrics
+
+
+def item_entity_key(external_order_id: str, external_line_id: str) -> str:
+    """Lineage key for an order line; order IDs are unique per store, line IDs per order."""
+    return f"{external_order_id}|{external_line_id}"
+
+
+def order_lineage_value(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "external_order_id": row["external_order_id"],
+        "ordered_at": row["ordered_at"].isoformat(),
+        "status": row["status"],
+        "currency": row["currency"],
+        "external_customer_id": row["external_customer_id"],
+    }
+
+
+def refund_lineage_value(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "external_refund_id": row["external_refund_id"],
+        "external_line_id": row["external_line_id"],
+        "external_order_id": row["external_order_id"],
+        "refunded_at": row["refunded_at"].isoformat(),
+        "amount_minor": row["amount_minor"],
+        "returned_quantity": row["returned_quantity"],
+    }
 
 
 def commit_staged_import(
@@ -18,6 +46,24 @@ def commit_staged_import(
 
     new_version = store.data_version + 1
     seq = 0
+
+    def record_lineage(entity_type: str, entity_key: str, next_value: dict[str, Any]) -> None:
+        # Every entity this import writes is recorded so FR-08 deletion can restore the
+        # last surviving version from another active import, or remove it entirely.
+        nonlocal seq
+        seq += 1
+        db.add(
+            ImportLineage(
+                workspace_id=store.workspace_id,
+                store_id=store.id,
+                import_id=imp.id,
+                entity_type=entity_type,
+                entity_key=entity_key,
+                sequence=seq,
+                previous_value=None,
+                next_value=next_value,
+            )
+        )
 
     # 1. Upsert Products
     existing_products = {
@@ -85,6 +131,11 @@ def commit_staged_import(
             db.add(p)
             db.flush()
             existing_products[sku] = p
+            record_lineage(
+                "product",
+                sku,
+                {"sku": sku, "name": sku, "category": "Unknown", "auto_created": True},
+            )
 
     # 2. Upsert Customers & Orders
     existing_customers = {
@@ -132,6 +183,7 @@ def commit_staged_import(
             existing_order.ordered_at = order_row["ordered_at"]
             existing_order.status = order_row["status"]
             existing_order.currency = order_row["currency"]
+        record_lineage("order", ext_order_id, order_lineage_value(order_row))
 
     # 3. Upsert Order Items
     existing_items = {
@@ -165,6 +217,11 @@ def commit_staged_import(
             existing_item.quantity = item_row["quantity"]
             existing_item.unit_price_minor = item_row["unit_price_minor"]
             existing_item.discount_minor = item_row["discount_minor"]
+        record_lineage(
+            "order_item",
+            item_entity_key(item_row["external_order_id"], item_row["external_line_id"]),
+            dict(item_row),
+        )
 
     # 4. Upsert Refunds
     existing_refunds = {
@@ -197,6 +254,7 @@ def commit_staged_import(
             existing_ref.refunded_at = ref_row["refunded_at"]
             existing_ref.amount_minor = ref_row["amount_minor"]
             existing_ref.returned_quantity = ref_row["returned_quantity"]
+        record_lineage("refund", ext_ref_id, refund_lineage_value(ref_row))
 
     # 5. Update Store data_version & recompute daily_metrics
     db.flush()

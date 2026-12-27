@@ -128,6 +128,7 @@ class ImportLineage(Base, UUIDPrimaryKeyMixin):
             name="fk_import_lineage_import",
         ),
         Index("ix_import_lineage_import", "import_id", "sequence"),
+        Index("ix_import_lineage_entity", "store_id", "entity_type", "entity_key"),
     )
 
 

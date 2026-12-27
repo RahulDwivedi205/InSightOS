@@ -81,13 +81,15 @@ def tool_explain_change(
     previous_end_exclusive: date,
 ) -> dict[str, Any]:
     """Deterministic decomposition of net sales change across products (contributors, not causes)."""
+    # Every product must be included: truncating either side would misattribute the change.
+    all_products = 10**9
     cur_prods = {
         p["sku"]: p
-        for p in rank_products(db, store, current_start, current_end_exclusive, limit=50)["items"]
+        for p in rank_products(db, store, current_start, current_end_exclusive, limit=all_products)["items"]
     }
     prev_prods = {
         p["sku"]: p
-        for p in rank_products(db, store, previous_start, previous_end_exclusive, limit=50)["items"]
+        for p in rank_products(db, store, previous_start, previous_end_exclusive, limit=all_products)["items"]
     }
 
     all_skus = set(cur_prods.keys()) | set(prev_prods.keys())
@@ -165,12 +167,20 @@ def tool_get_forecast(
     scope_type: str = "store",
     scope_key: str = "all",
 ) -> dict[str, Any]:
+    # Latest run that actually produced points for this scope; a newer run for a different
+    # scope must not hide it.
+    scoped_run_ids = select(Forecast.run_id).where(
+        Forecast.store_id == store.id,
+        Forecast.scope_type == scope_type,
+        Forecast.scope_key == scope_key,
+    )
     run = db.execute(
         select(ModelRun)
         .where(
             ModelRun.store_id == store.id,
             ModelRun.task == "demand_forecast",
             ModelRun.status == "succeeded",
+            ModelRun.id.in_(scoped_run_ids),
         )
         .order_by(ModelRun.created_at.desc())
     ).scalars().first()

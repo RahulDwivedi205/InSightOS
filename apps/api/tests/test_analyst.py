@@ -100,7 +100,8 @@ def test_analyst_grounding_safety_and_feedback(client):
     # 2. Explain change question
     q2 = client.post(
         f"/api/v1/chat/sessions/{session_id}/messages",
-        json={"question": "Why did net sales change?"},
+        # Fixture covers only Dec 1-2, so name a day whose preceding day has data.
+        json={"question": "Why did net sales change on 2026-12-02?"},
         headers=headers_a,
     )
     assert q2.status_code == 200

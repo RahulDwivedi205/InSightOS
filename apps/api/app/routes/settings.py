@@ -1,3 +1,4 @@
+import shutil
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
@@ -13,15 +14,16 @@ from app.auth.tenant import verify_store_access, verify_workspace_access
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import (
+    Anomaly,
     AuditEvent,
     Forecast,
     Import,
-    ImportLineage,
     ModelRun,
-    Product,
     Store,
     Workspace,
 )
+from app.services.ingestion.rollback import rollback_import
+from app.services.ingestion.storage import get_import_dir
 from app.services.metrics.aggregator import recompute_daily_metrics
 
 router = APIRouter(tags=["settings"])
@@ -99,33 +101,27 @@ def delete_import(
     store = db.get(Store, imp.store_id)
     assert store is not None
 
-    # Rollback product lineage created by this import
-    lineage_rows = (
-        db.execute(
-            select(ImportLineage)
-            .where(ImportLineage.import_id == imp.id)
-            .order_by(ImportLineage.sequence.desc())
-        )
-        .scalars()
-        .all()
-    )
-    for lin in lineage_rows:
-        if lin.entity_type == "product":
-            prod = db.execute(
-                select(Product).where(Product.store_id == store.id, Product.sku == lin.entity_key)
-            ).scalar_one_or_none()
-            if prod is not None and lin.previous_value is not None:
-                prod.name = lin.previous_value.get("name", prod.name)
-                prod.category = lin.previous_value.get("category", prod.category)
+    if imp.status == "canceled":
+        # Idempotent: a repeated delete changes nothing.
+        return {"status": "deleted", "import_id": str(imp.id), "data_version": store.data_version}
 
-    imp.status = "canceled"
-    store.data_version += 1
-    recompute_daily_metrics(db, store, store.data_version)
+    rollback_counts = {"deleted": 0, "restored": 0}
+    if imp.status == "succeeded":
+        rollback_counts = rollback_import(db, imp, store)
+        imp.status = "canceled"
+        db.flush()
+        store.data_version += 1
+        recompute_daily_metrics(db, store, store.data_version)
 
-    # Invalidate prior forecasts on version change
-    run_ids = db.execute(select(ModelRun.id).where(ModelRun.store_id == store.id)).scalars().all()
-    if run_ids:
+        # Predictions and open alerts were computed from data that no longer exists.
+        run_ids = select(ModelRun.id).where(ModelRun.store_id == store.id)
         db.execute(delete(Forecast).where(Forecast.run_id.in_(run_ids)))
+        db.execute(
+            delete(Anomaly).where(Anomaly.store_id == store.id, Anomaly.status == "open")
+        )
+    else:
+        # Never committed: nothing to roll back.
+        imp.status = "canceled"
 
     db.add(
         AuditEvent(
@@ -134,11 +130,19 @@ def delete_import(
             action="import.deleted",
             target_type="import",
             target_id=str(imp.id),
-            metadata_json={"new_data_version": store.data_version},
+            metadata_json={"new_data_version": store.data_version, **rollback_counts},
         )
     )
     db.commit()
-    return {"status": "deleted", "import_id": str(imp.id), "data_version": store.data_version}
+
+    # Raw upload files are no longer needed once the import is removed.
+    shutil.rmtree(get_import_dir(imp.workspace_id, imp.store_id, imp.id), ignore_errors=True)
+    return {
+        "status": "deleted",
+        "import_id": str(imp.id),
+        "data_version": store.data_version,
+        **rollback_counts,
+    }
 
 
 @router.delete("/workspaces/{workspace_id}", status_code=status.HTTP_200_OK)

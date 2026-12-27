@@ -119,22 +119,53 @@ def get_timeseries(
         .all()
     )
 
-    points = []
+    points_by_date: dict[date, dict[str, Any]] = {}
     for r in rows:
         net = r.gross_minor - r.discount_minor - r.refunded_minor
-        points.append(
-            {
-                "date": r.date.isoformat(),
-                "gross_sales_minor": r.gross_minor,
-                "discount_minor": r.discount_minor,
-                "refunded_minor": r.refunded_minor,
-                "net_sales_minor": net,
-                "orders": r.order_count,
-                "units": r.units,
-                "aov_minor": _compute_aov(net, r.order_count),
-                "coverage_status": r.coverage_status,
-            }
-        )
+        points_by_date[r.date] = {
+            "date": r.date.isoformat(),
+            "gross_sales_minor": r.gross_minor,
+            "discount_minor": r.discount_minor,
+            "refunded_minor": r.refunded_minor,
+            "net_sales_minor": net,
+            "orders": r.order_count,
+            "units": r.units,
+            "aov_minor": _compute_aov(net, r.order_count),
+            "coverage_status": r.coverage_status,
+        }
+
+    if scope_type != "store":
+        # Category rows exist only on days with sales. A day the store has complete data
+        # for but the category has no row is a real zero; days without store coverage stay
+        # absent so the UI can tell zero from missing.
+        covered = db.execute(
+            select(DailyMetric.date).where(
+                DailyMetric.store_id == store.id,
+                DailyMetric.data_version == store.data_version,
+                DailyMetric.scope_type == "store",
+                DailyMetric.scope_key == "all",
+                DailyMetric.coverage_status == "complete",
+                DailyMetric.date >= start,
+                DailyMetric.date < end_exclusive,
+            )
+        ).scalars()
+        for d in covered:
+            points_by_date.setdefault(
+                d,
+                {
+                    "date": d.isoformat(),
+                    "gross_sales_minor": 0,
+                    "discount_minor": 0,
+                    "refunded_minor": 0,
+                    "net_sales_minor": 0,
+                    "orders": 0,
+                    "units": 0,
+                    "aov_minor": None,
+                    "coverage_status": "complete",
+                },
+            )
+
+    points = [points_by_date[d] for d in sorted(points_by_date)]
 
     return {
         "data_version": store.data_version,
