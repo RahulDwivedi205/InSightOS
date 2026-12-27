@@ -1,14 +1,5 @@
 import jwt
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
-from app.core.config import Settings, get_settings
-from app.db.session import get_db
-from app.main import app
-from app.models import Base
 
 TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
 
@@ -22,44 +13,8 @@ def make_token(user_id: str, email: str) -> str:
 
 
 @pytest.fixture()
-def client(tmp_path):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-
-    @event.listens_for(engine, "connect")
-    def _enable_sqlite_fks(dbapi_connection, _connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
-
-    Base.metadata.create_all(bind=engine)
-    testing_session_local = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-    def override_get_db():
-        db = testing_session_local()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    def override_get_settings():
-        return Settings(
-            supabase_jwt_secret=TEST_JWT_SECRET,
-            supabase_jwt_audience="authenticated",
-            storage_local_root=str(tmp_path / "quarantine"),
-        )
-
-    app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_settings] = override_get_settings
-
-    with TestClient(app) as test_client:
-        yield test_client
-
-    app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=engine)
+def client(api):
+    return api
 
 
 def test_end_to_end_journey_and_audited_deletion(client):

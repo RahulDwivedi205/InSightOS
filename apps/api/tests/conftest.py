@@ -1,0 +1,115 @@
+"""Shared test database and API client fixtures.
+
+Default: a fresh in-memory SQLite database per test (fast, no services needed).
+
+Postgres mode (used in CI), enabled by setting both variables against a migrated database:
+  TEST_DATABASE_URL        least-privilege app role (NOBYPASSRLS): the API runs as this,
+                           so row-level security is enforced exactly as in production.
+  TEST_DATABASE_ADMIN_URL  owner/superuser: creates the app role, seeds and inspects data
+                           in tests, and truncates between tests.
+"""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.core.config import Settings, get_settings
+from app.db.session import get_db
+from app.main import app
+from app.models import Base
+
+TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
+PG_APP_URL = os.getenv("TEST_DATABASE_URL")
+PG_ADMIN_URL = os.getenv("TEST_DATABASE_ADMIN_URL")
+POSTGRES_MODE = bool(PG_APP_URL and PG_ADMIN_URL)
+APP_ROLE_SQL = Path(__file__).resolve().parents[3] / "infra" / "docker" / "init-app-role.sql"
+
+
+def make_token(user_id: str, email: str = "user@example.com") -> str:
+    return jwt.encode(
+        {"sub": user_id, "email": email, "aud": "authenticated"},
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+
+
+@pytest.fixture(scope="session")
+def _pg_engines() -> Iterator[tuple[Engine, Engine]]:
+    admin = create_engine(PG_ADMIN_URL, pool_pre_ping=True)
+    with admin.begin() as conn:
+        conn.exec_driver_sql(APP_ROLE_SQL.read_text())
+    app_engine = create_engine(PG_APP_URL, pool_pre_ping=True)
+    with app_engine.connect() as conn:
+        bypass = conn.execute(
+            text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+        ).scalar_one()
+    assert not bypass, "TEST_DATABASE_URL must use a role that cannot bypass RLS"
+    yield admin, app_engine
+    app_engine.dispose()
+    admin.dispose()
+
+
+def _truncate_all(admin: Engine) -> None:
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with admin.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture()
+def db_engines(request) -> Iterator[tuple[Engine, Engine]]:
+    """(engine the API uses, engine tests use for seeding/inspection)."""
+    if POSTGRES_MODE:
+        admin, app_engine = request.getfixturevalue("_pg_engines")
+        _truncate_all(admin)
+        yield app_engine, admin
+        return
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_fks(dbapi_connection, _record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Base.metadata.create_all(bind=engine)
+    yield engine, engine
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+@pytest.fixture()
+def admin_sessions(db_engines) -> sessionmaker[Session]:
+    """Sessions for test-side seeding and assertions (bypass RLS in Postgres mode)."""
+    return sessionmaker(bind=db_engines[1], autoflush=False, autocommit=False)
+
+
+@pytest.fixture()
+def api(db_engines, tmp_path) -> Iterator[TestClient]:
+    app_sessions = sessionmaker(bind=db_engines[0], autoflush=False, autocommit=False)
+
+    def override_get_db() -> Iterator[Session]:
+        db = app_sessions()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        supabase_jwt_secret=TEST_JWT_SECRET,
+        supabase_jwt_audience="authenticated",
+        storage_local_root=str(tmp_path / "quarantine"),
+    )
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()

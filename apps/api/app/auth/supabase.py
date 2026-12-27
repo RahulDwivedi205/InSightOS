@@ -5,9 +5,11 @@ import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.db.session import bind_user_context, get_db
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -66,9 +68,10 @@ def verify_supabase_token(token: str, settings: Settings) -> AuthenticatedUser:
     return AuthenticatedUser(user_id=str(sub), email=payload.get("email"))
 
 
-async def get_current_user(
+def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
 ) -> AuthenticatedUser:
     if credentials is None or not credentials.credentials:
         raise AppError(
@@ -76,4 +79,8 @@ async def get_current_user(
             code="missing_auth",
             message="Authentication credentials were not provided.",
         )
-    return verify_supabase_token(credentials.credentials, settings)
+    user = verify_supabase_token(credentials.credentials, settings)
+    # Same request-scoped session the route receives (FastAPI caches dependencies per
+    # request), so every query in the route runs under this user's RLS context.
+    bind_user_context(db, user.user_id)
+    return user

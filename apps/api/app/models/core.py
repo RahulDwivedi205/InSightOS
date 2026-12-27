@@ -55,6 +55,8 @@ class Membership(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint("role IN ('owner', 'editor', 'viewer')", name="ck_memberships_role"),
+        # RLS policies look up the current user's workspaces on every tenant-table query.
+        Index("ix_memberships_user", "user_id"),
     )
 
 

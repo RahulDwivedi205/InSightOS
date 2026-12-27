@@ -16,8 +16,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # IF NOT EXISTS: 0001 builds tables from the live models, so a fresh database
-    # already has this index by the time 0002 runs.
+    # IF NOT EXISTS: databases created before 0001 was frozen built this index from the
+    # live models during 0001.
     op.execute(
         "CREATE INDEX IF NOT EXISTS ix_import_lineage_entity "
         "ON import_lineage (store_id, entity_type, entity_key)"

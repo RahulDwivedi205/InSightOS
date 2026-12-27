@@ -7,14 +7,9 @@ from uuid import UUID
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event, func, select
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import func, select
 
-from app.core.config import Settings, get_settings
-from app.db.session import get_db
-from app.main import app
-from app.models import Base, Customer, DailyMetric, Order, OrderItem, Product, Refund, Store
+from app.models import Customer, DailyMetric, Order, OrderItem, Product, Refund, Store
 from app.services.analyst.agent import run_grounded_analyst
 from app.services.analyst.periods import parse_period
 
@@ -30,37 +25,8 @@ HEADERS = {
 
 
 @pytest.fixture()
-def client(tmp_path):
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-
-    @event.listens_for(engine, "connect")
-    def _fks(dbapi_connection, _record):
-        cur = dbapi_connection.cursor()
-        cur.execute("PRAGMA foreign_keys=ON")
-        cur.close()
-
-    Base.metadata.create_all(bind=engine)
-    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-    def override_get_db():
-        db = session_factory()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        supabase_jwt_secret=TEST_JWT_SECRET,
-        supabase_jwt_audience="authenticated",
-        storage_local_root=str(tmp_path / "quarantine"),
-    )
-    with TestClient(app) as c:
-        yield c, session_factory
-    app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=engine)
+def client(api, admin_sessions):
+    return api, admin_sessions
 
 
 def _store(c: TestClient) -> str:
