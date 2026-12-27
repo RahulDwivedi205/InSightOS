@@ -1,18 +1,23 @@
+# Build from the repository root: docker build -f apps/api/Dockerfile .
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    DEMO_FIXTURE_DIR=/app/data/fixtures/mini_store
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY apps/api/pyproject.toml ./
+COPY apps/api/app ./app
 RUN pip install --no-cache-dir .
 
-COPY app ./app
-COPY migrations ./migrations
-COPY alembic.ini ./
+COPY apps/api/migrations ./migrations
+COPY apps/api/alembic.ini ./
+COPY data/fixtures ./data/fixtures
 
-RUN useradd --create-home appuser && chown -R appuser:appuser /app
+RUN useradd --create-home appuser \
+    && mkdir -p /data/uploads \
+    && chown -R appuser:appuser /app /data/uploads
 USER appuser
 
 EXPOSE 8000

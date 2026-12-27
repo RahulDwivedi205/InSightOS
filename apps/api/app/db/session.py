@@ -1,14 +1,50 @@
 from collections.abc import Generator
 from uuid import UUID
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
 from app.core.config import get_settings
 
 _settings = get_settings()
 engine = create_engine(_settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+# Keys in Session.info holding the verified tenant context for RLS.
+TENANT_USER_KEY = "rls_user_id"
+TENANT_WORKSPACE_KEY = "rls_workspace_id"
+
+_SET_CONTEXT_SQL = text(
+    "SELECT set_config('app.current_user_id', :uid, true), "
+    "set_config('app.current_workspace_id', :wid, true)"
+)
+
+
+def _apply_context(session: Session, connection: Connection) -> None:
+    if connection.dialect.name != "postgresql":
+        return
+    connection.execute(
+        _SET_CONTEXT_SQL,
+        {
+            "uid": session.info.get(TENANT_USER_KEY) or "",
+            "wid": session.info.get(TENANT_WORKSPACE_KEY) or "",
+        },
+    )
+
+
+@event.listens_for(Session, "after_begin")
+def _reapply_tenant_context(
+    session: Session, _transaction: SessionTransaction, connection: Connection
+) -> None:
+    # set_config(..., true) is transaction-local, so every commit would otherwise drop the
+    # tenant context and later queries in the same request would see no rows under RLS.
+    _apply_context(session, connection)
+
+
+def _refresh_if_active(db: Session) -> None:
+    if db.in_transaction():
+        _apply_context(db, db.connection())
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -19,10 +55,14 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def bind_user_context(db: Session, user_id: str) -> None:
+    """Bind the authenticated user: RLS then exposes rows of that user's live workspaces."""
+    db.info[TENANT_USER_KEY] = user_id
+    _refresh_if_active(db)
+
+
 def set_tenant_context(db: Session, workspace_id: UUID) -> None:
-    """Bind the verified workspace_id to the current PostgreSQL transaction for RLS."""
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(
-            text("SELECT set_config('app.current_workspace_id', :wid, true)"),
-            {"wid": str(workspace_id)},
-        )
+    """Bind a verified workspace for this session's transactions (API after authorization,
+    worker after matching the job row)."""
+    db.info[TENANT_WORKSPACE_KEY] = str(workspace_id)
+    _refresh_if_active(db)

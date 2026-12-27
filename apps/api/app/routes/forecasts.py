@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.supabase import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
-from app.models import Forecast, ModelRun, Store
-from app.services.forecasts.engine import generate_forecast_run
+from app.jobs.service import create_job, dispatch, find_active_job, serialize_job
+from app.models import Forecast, ModelRun
 
 router = APIRouter(tags=["forecasts"])
 
@@ -22,13 +23,16 @@ class ForecastRunCreate(BaseModel):
     scope_key: str = Field(default="all", min_length=1, max_length=128)
 
 
-@router.post("/stores/{store_id}/forecast-runs", status_code=status.HTTP_201_CREATED)
+@router.post("/stores/{store_id}/forecast-runs", status_code=status.HTTP_202_ACCEPTED)
 def create_forecast_run(
     store_id: UUID,
     payload: ForecastRunCreate,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
+    """Queue forecast training/refresh. Poll GET /jobs/{id}; on success the result holds
+    run_id and GET /stores/{id}/forecasts returns the new forecast."""
     if payload.horizon_days not in (7, 14, 30):
         raise AppError(
             status_code=422,
@@ -36,44 +40,27 @@ def create_forecast_run(
             message="Forecast horizon must be 7, 14, or 30 days.",
         )
 
-    verify_store_access(db, user.user_id, store_id, min_role="editor")
-    store = db.get(Store, store_id)
-    assert store is not None
-
-    run = generate_forecast_run(
-        db=db,
-        store=store,
-        horizon_days=payload.horizon_days,
-        scope_type=payload.scope_type,
-        scope_key=payload.scope_key,
-    )
-    points = (
-        db.execute(
-            select(Forecast)
-            .where(Forecast.run_id == run.id)
-            .order_by(Forecast.forecast_date.asc())
-        )
-        .scalars()
-        .all()
-    )
-
-    return {
-        "run_id": str(run.id),
-        "algorithm": run.algorithm,
-        "version": run.version,
-        "cutoff_date": run.cutoff_date.isoformat(),
-        "data_version": run.data_version,
-        "metrics": run.metrics,
-        "points": [
-            {
-                "forecast_date": p.forecast_date.isoformat(),
-                "point_units": p.point_units,
-                "lower_units": p.lower_units,
-                "upper_units": p.upper_units,
-            }
-            for p in points
-        ],
+    ctx = verify_store_access(db, user.user_id, store_id, min_role="editor")
+    job_payload = {
+        "horizon_days": payload.horizon_days,
+        "scope_type": payload.scope_type,
+        "scope_key": payload.scope_key,
     }
+    active = find_active_job(db, store_id, "forecast.run", **job_payload)
+    if active is not None:
+        return serialize_job(active)
+
+    job = create_job(
+        db,
+        workspace_id=ctx.workspace_id,
+        store_id=store_id,
+        job_type="forecast.run",
+        payload={**job_payload, "requested_by": user.user_id},
+    )
+    db.commit()
+    dispatch(db, job, settings)
+    db.refresh(job)
+    return serialize_job(job)
 
 
 @router.get("/stores/{store_id}/forecasts")

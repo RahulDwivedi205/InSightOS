@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { describeJob, waitForJob, type JobRecord } from "@/lib/jobs";
 
 interface AnomalyItem {
   id: string;
@@ -31,6 +32,7 @@ export default function AlertsPage() {
   const [alerts, setAlerts] = useState<AnomalyItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [jobNote, setJobNote] = useState<string | null>(null);
 
   const loadAlerts = useCallback(async (t: string, s: string, st: string) => {
     if (!t || !s) return;
@@ -58,11 +60,16 @@ export default function AlertsPage() {
     setError(null);
     setBusy(true);
     try {
-      await apiRequest(`/stores/${storeId}/anomalies/detect`, token, { method: "POST" });
+      const job = await apiRequest<JobRecord>(`/stores/${storeId}/anomalies/detect`, token, {
+        method: "POST",
+      });
+      setJobNote(describeJob(job));
+      await waitForJob(job, token, { onProgress: (j) => setJobNote(describeJob(j)) });
       await loadAlerts(token, storeId, statusFilter);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Anomaly detection failed.");
     } finally {
+      setJobNote(null);
       setBusy(false);
     }
   }
@@ -111,6 +118,16 @@ export default function AlertsPage() {
           </button>
         </div>
       </div>
+
+      {jobNote && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-800"
+        >
+          {jobNote}
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

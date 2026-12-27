@@ -51,6 +51,133 @@ export interface ImportRecord {
   created_at: string;
 }
 
+export interface KpiMetrics {
+  gross_sales_minor: number;
+  discount_minor: number;
+  refunded_minor: number;
+  net_sales_minor: number;
+  orders: number;
+  aov_minor: number | null;
+  units: number;
+}
+
+export interface KpiResponse {
+  data_version: number;
+  currency: string;
+  timezone: string;
+  start: string;
+  end_exclusive: string;
+  category: string | null;
+  coverage: string;
+  refunds_available: boolean;
+  metrics: KpiMetrics;
+  definitions: Record<string, string>;
+  request_id?: string;
+}
+
+export interface TimeseriesPoint {
+  date: string;
+  gross_sales_minor: number;
+  discount_minor: number;
+  refunded_minor: number;
+  net_sales_minor: number;
+  orders: number;
+  units: number;
+  aov_minor: number | null;
+  coverage_status: string;
+}
+
+export interface RankedProduct {
+  sku: string;
+  name: string;
+  category: string;
+  net_sales_minor: number;
+  gross_sales_minor: number;
+  units: number;
+  orders: number;
+}
+
+export interface ForecastPoint {
+  forecast_date: string;
+  point_units: number;
+  lower_units: number | null;
+  upper_units: number | null;
+}
+
+export interface ForecastRunResponse {
+  run_id: string | null;
+  algorithm: string | null;
+  version?: string;
+  cutoff_date?: string;
+  data_version?: number;
+  metrics: {
+    eligible?: boolean;
+    observations?: number;
+    nonzero_days?: number;
+    horizon_days?: number;
+    wape?: number | null;
+    baseline_wape?: number | null;
+    mae?: number | null;
+    signed_bias?: number | null;
+    calibrated_80_interval?: boolean;
+    limitations?: string[];
+  };
+  points: ForecastPoint[];
+}
+
+export interface AnomalyItem {
+  id: string;
+  event_date: string;
+  scope_type: string;
+  scope_key: string;
+  metric: string;
+  observed: number;
+  expected: number;
+  score: number;
+  severity: "low" | "medium" | "high";
+  status: "open" | "acknowledged" | "dismissed";
+  evidence: {
+    rule?: string;
+    direction?: string;
+    deviation_pct?: number | null;
+    lookback_samples?: number;
+    mad?: number;
+    top_contributors?: Array<{ sku: string; units: number; net_sales_minor: number }>;
+    note?: string;
+  };
+}
+
+export interface EvidenceCard {
+  tool: string;
+  query_id?: string;
+  data_version?: number;
+  [key: string]: unknown;
+}
+
+export interface AnalystSessionItem {
+  id: string;
+  title: string;
+  created_at: string;
+}
+
+export interface AnalystMessageResponse {
+  message_id: string;
+  answer: string;
+  evidence: EvidenceCard[];
+  limitations: string[];
+  status: string;
+  trace_id: string;
+}
+
+export interface AnalystHistoryMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  evidence: EvidenceCard[];
+  trace_id: string | null;
+  created_at: string;
+}
+
 export async function fetchApiHealth(): Promise<HealthResponse | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
@@ -83,7 +210,7 @@ export async function apiRequest<T>(
       const errBody = await res.json();
       errMsg = errBody.message ?? errBody.detail ?? errMsg;
     } catch {
-      // ignore non-json error
+      // ignore non-json error body
     }
     throw new Error(errMsg);
   }

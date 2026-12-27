@@ -55,6 +55,8 @@ class Membership(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint("role IN ('owner', 'editor', 'viewer')", name="ck_memberships_role"),
+        # RLS policies look up the current user's workspaces on every tenant-table query.
+        Index("ix_memberships_user", "user_id"),
     )
 
 
@@ -128,6 +130,7 @@ class ImportLineage(Base, UUIDPrimaryKeyMixin):
             name="fk_import_lineage_import",
         ),
         Index("ix_import_lineage_import", "import_id", "sequence"),
+        Index("ix_import_lineage_entity", "store_id", "entity_type", "entity_key"),
     )
 
 
@@ -415,6 +418,15 @@ class Job(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Server-built job parameters. Never trusted for tenancy: workers re-derive the tenant
+    # from this row under RLS.
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utcnow,
@@ -435,6 +447,9 @@ class Job(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "'queued', 'processing', 'succeeded', 'failed', 'canceled')",
             name="ck_jobs_status",
         ),
+        CheckConstraint("progress BETWEEN 0 AND 100", name="ck_jobs_progress"),
+        CheckConstraint("attempts >= 0 AND max_attempts >= 1", name="ck_jobs_attempts"),
+        Index("ix_jobs_store_created", "store_id", "created_at"),
     )
 
 

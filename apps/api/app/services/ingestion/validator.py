@@ -1,9 +1,11 @@
 import csv
 import io
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from pathlib import Path
+from typing import Any, TextIO
 
 MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MB (FR-02)
 MAX_ROWS = 500_000  # 500k rows (FR-02)
@@ -82,60 +84,68 @@ def parse_iso_timestamp(raw: str) -> datetime:
     return dt.astimezone(UTC)
 
 
-def _decode_csv(raw_bytes: bytes, kind: str, errors: list[ValidationErrorItem]) -> list[dict[str, str]]:
-    if len(raw_bytes) > MAX_FILE_BYTES:
-        errors.append(
-            ValidationErrorItem(
-                file=kind,
-                row=0,
-                code="file_too_large",
-                field="file",
-                message="File exceeds 50 MB MVP limit.",
-            )
-        )
-        return []
+CsvSource = bytes | Path
+
+
+def _err(kind: str, row: int, code: str, field_name: str, message: str) -> ValidationErrorItem:
+    return ValidationErrorItem(file=kind, row=row, code=code, field=field_name, message=message)
+
+
+def _open_csv(
+    source: CsvSource, kind: str, errors: list[ValidationErrorItem]
+) -> tuple[list[str] | None, Iterator[dict[str, str]]]:
+    """Open a CSV for streaming. Returns (header names, row iterator); rows are read lazily
+    so memory does not grow with file size. Problems are appended to `errors`."""
+    size = source.stat().st_size if isinstance(source, Path) else len(source)
+    if size > MAX_FILE_BYTES:
+        errors.append(_err(kind, 0, "file_too_large", "file", "File exceeds 50 MB MVP limit."))
+        return None, iter(())
+
+    handle: TextIO = (
+        source.open("r", encoding="utf-8-sig", newline="")
+        if isinstance(source, Path)
+        else io.TextIOWrapper(io.BytesIO(source), encoding="utf-8-sig", newline="")
+    )
+    reader = csv.DictReader(handle)
     try:
-        text = raw_bytes.decode("utf-8-sig")
+        fieldnames = reader.fieldnames
     except UnicodeDecodeError:
-        errors.append(
-            ValidationErrorItem(
-                file=kind,
-                row=0,
-                code="invalid_encoding",
-                field="file",
-                message="File must be UTF-8 encoded.",
-            )
-        )
-        return []
+        handle.close()
+        errors.append(_err(kind, 1, "invalid_encoding", "file", "File must be UTF-8 encoded."))
+        return None, iter(())
+    except csv.Error as exc:
+        handle.close()
+        errors.append(_err(kind, 1, "malformed_csv", "file", f"Malformed CSV header: {exc}."))
+        return None, iter(())
+    if fieldnames is None:
+        handle.close()
+        errors.append(_err(kind, 0, "missing_headers", "headers", "CSV file has no header row."))
+        return None, iter(())
 
-    reader = csv.DictReader(io.StringIO(text))
-    if reader.fieldnames is None:
-        errors.append(
-            ValidationErrorItem(
-                file=kind,
-                row=0,
-                code="missing_headers",
-                field="headers",
-                message="CSV file has no header row.",
-            )
-        )
-        return []
-
-    rows: list[dict[str, str]] = []
-    for idx, row in enumerate(reader, start=2):
-        if idx - 1 > MAX_ROWS:
+    def rows() -> Iterator[dict[str, str]]:
+        idx = 1
+        try:
+            for idx, row in enumerate(reader, start=2):
+                if idx - 1 > MAX_ROWS:
+                    errors.append(
+                        _err(kind, idx, "too_many_rows", "file", "File exceeds 500,000 row MVP limit.")
+                    )
+                    return
+                yield row
+        except UnicodeDecodeError:
             errors.append(
-                ValidationErrorItem(
-                    file=kind,
-                    row=idx,
-                    code="too_many_rows",
-                    field="file",
-                    message="File exceeds 500,000 row MVP limit.",
-                )
+                _err(kind, idx + 1, "invalid_encoding", "file", "File must be UTF-8 encoded.")
             )
-            break
-        rows.append(row)
-    return rows
+        except csv.Error as exc:
+            errors.append(_err(kind, idx + 1, "malformed_csv", "file", f"Malformed CSV row: {exc}."))
+        finally:
+            handle.close()
+
+    return list(fieldnames), rows()
+
+
+def _mapped_headers(fieldnames: list[str], col_map: dict[str, str]) -> set[str]:
+    return set(fieldnames) | {canonical for canonical, src in col_map.items() if src in fieldnames}
 
 
 def _apply_column_map(row: dict[str, str], col_map: dict[str, str]) -> dict[str, str]:
@@ -149,7 +159,7 @@ def _apply_column_map(row: dict[str, str], col_map: dict[str, str]) -> dict[str,
 
 
 def validate_import_files(
-    files: dict[str, bytes],
+    files: Mapping[str, CsvSource],
     store_currency: str,
     mapping: dict[str, Any] | None = None,
 ) -> StagedImportData:
@@ -165,10 +175,10 @@ def validate_import_files(
 
     # 1. Products (optional)
     if "products" in files:
-        raw_rows = _decode_csv(files["products"], "products", result.errors)
+        fieldnames, raw_rows = _open_csv(files["products"], "products", result.errors)
         cmap = col_maps.get("products", {})
-        if raw_rows:
-            headers = set(_apply_column_map(raw_rows[0], cmap).keys())
+        if fieldnames is not None:
+            headers = _mapped_headers(fieldnames, cmap)
             for req in REQUIRED_COLUMNS["products"]:
                 if req not in headers:
                     result.errors.append(
@@ -192,10 +202,10 @@ def validate_import_files(
 
     # 2. Orders (required if order_items present)
     if "orders" in files:
-        raw_rows = _decode_csv(files["orders"], "orders", result.errors)
+        fieldnames, raw_rows = _open_csv(files["orders"], "orders", result.errors)
         cmap = col_maps.get("orders", {})
-        if raw_rows:
-            headers = set(_apply_column_map(raw_rows[0], cmap).keys())
+        if fieldnames is not None:
+            headers = _mapped_headers(fieldnames, cmap)
             for req in REQUIRED_COLUMNS["orders"]:
                 if req not in headers:
                     result.errors.append(
@@ -252,10 +262,10 @@ def validate_import_files(
 
     # 3. Order Items
     if "order_items" in files:
-        raw_rows = _decode_csv(files["order_items"], "order_items", result.errors)
+        fieldnames, raw_rows = _open_csv(files["order_items"], "order_items", result.errors)
         cmap = col_maps.get("order_items", {})
-        if raw_rows:
-            headers = set(_apply_column_map(raw_rows[0], cmap).keys())
+        if fieldnames is not None:
+            headers = _mapped_headers(fieldnames, cmap)
             for req in REQUIRED_COLUMNS["order_items"]:
                 if req not in headers:
                     result.errors.append(
@@ -333,10 +343,10 @@ def validate_import_files(
 
     # 4. Refunds (optional)
     if "refunds" in files:
-        raw_rows = _decode_csv(files["refunds"], "refunds", result.errors)
+        fieldnames, raw_rows = _open_csv(files["refunds"], "refunds", result.errors)
         cmap = col_maps.get("refunds", {})
-        if raw_rows:
-            headers = set(_apply_column_map(raw_rows[0], cmap).keys())
+        if fieldnames is not None:
+            headers = _mapped_headers(fieldnames, cmap)
             for req in REQUIRED_COLUMNS["refunds"]:
                 if req not in headers:
                     result.errors.append(

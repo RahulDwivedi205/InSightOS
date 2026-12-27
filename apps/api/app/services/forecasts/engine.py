@@ -81,6 +81,46 @@ def _lagged_ridge_or_weighted_predict(
     return max(0.0, weighted_sum / weight_total)
 
 
+def _complete_daily_series(
+    db: Session, store: Store, rows: list[DailyMetric]
+) -> list[tuple[date, float]]:
+    """Build a gap-free daily units series for a scope.
+
+    Category and SKU aggregates only have rows on days with sales. Within the store's
+    covered date range a missing scope row means zero units sold, so fill those days with 0.
+    The series starts at the scope's first sale (no pre-launch zeros) and ends at the
+    store's last covered date (trailing zero-sales days are real observations).
+    """
+    if not rows:
+        return []
+    store_dates = set(
+        db.execute(
+            select(DailyMetric.date).where(
+                DailyMetric.store_id == store.id,
+                DailyMetric.data_version == store.data_version,
+                DailyMetric.scope_type == "store",
+                DailyMetric.scope_key == "all",
+                DailyMetric.coverage_status == "complete",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    units_by_date = {r.date: float(r.units) for r in rows}
+    first = rows[0].date
+    last = max(store_dates) if store_dates else rows[-1].date
+    series: list[tuple[date, float]] = []
+    cur = first
+    while cur <= last:
+        if cur in units_by_date:
+            series.append((cur, units_by_date[cur]))
+        elif cur in store_dates:
+            series.append((cur, 0.0))
+        # Dates the store has no complete coverage for stay missing, not zero.
+        cur += timedelta(days=1)
+    return series
+
+
 def generate_forecast_run(
     db: Session,
     store: Store,
@@ -107,7 +147,7 @@ def generate_forecast_run(
         .all()
     )
 
-    series: list[tuple[date, float]] = [(r.date, float(r.units)) for r in rows]
+    series = _complete_daily_series(db, store, rows)
     nonzero_days = sum(1 for _, u in series if u > 0)
     eligible = len(series) >= MIN_ELIGIBLE_DAYS and nonzero_days >= MIN_NONZERO_DAYS
 

@@ -1,3 +1,5 @@
+# Infrastructure only (default):   docker compose -f infra/docker/compose.yaml up -d
+# Full stack (API + worker too):   docker compose -f infra/docker/compose.yaml --profile app up -d --build
 services:
   postgres:
     image: postgres:16-alpine
@@ -29,6 +31,71 @@ services:
       timeout: 5s
       retries: 10
 
+  # Applies migrations as the owner, then (re)grants the least-privilege app role.
+  migrate:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-insightos}:${POSTGRES_PASSWORD:-insightos_dev}@postgres:5432/${POSTGRES_DB:-insightos}
+    volumes:
+      - ./init-app-role.sql:/app/init-app-role.sql:ro
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        python -c "import os, sqlalchemy as sa;
+        e = sa.create_engine(os.environ['DATABASE_URL']);
+        c = e.connect(); c.exec_driver_sql(open('/app/init-app-role.sql').read()); c.commit()"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: ../../.env
+        required: false
+    environment: &app_env
+      # The app role cannot bypass row-level security.
+      DATABASE_URL: ${APP_DATABASE_URL:-postgresql+psycopg://insightos_app:change_me_in_production@postgres:5432/insightos}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_LOCAL_ROOT: /data/uploads
+      JOBS_INLINE: "false"
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: worker/Dockerfile
+    env_file:
+      - path: ../../.env
+        required: false
+    environment: *app_env
+    volumes:
+      # Same volume as the API: the worker reads the uploads the API stored.
+      - uploads:/data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   redis_data:
+  uploads:

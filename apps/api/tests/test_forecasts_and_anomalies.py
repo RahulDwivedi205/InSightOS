@@ -3,15 +3,8 @@ from uuid import UUID
 
 import jwt
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from app.core.config import Settings, get_settings
-from app.db.session import get_db
-from app.main import app
-from app.models import Base, DailyMetric, Store
+from app.models import DailyMetric, Store
 
 TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
 
@@ -25,44 +18,8 @@ def make_token(user_id: str, email: str) -> str:
 
 
 @pytest.fixture()
-def client(tmp_path):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-
-    @event.listens_for(engine, "connect")
-    def _enable_sqlite_fks(dbapi_connection, _connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
-
-    Base.metadata.create_all(bind=engine)
-    testing_session_local = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-    def override_get_db():
-        db = testing_session_local()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    def override_get_settings():
-        return Settings(
-            supabase_jwt_secret=TEST_JWT_SECRET,
-            supabase_jwt_audience="authenticated",
-            storage_local_root=str(tmp_path / "quarantine"),
-        )
-
-    app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_settings] = override_get_settings
-
-    with TestClient(app) as test_client:
-        yield test_client, testing_session_local
-
-    app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=engine)
+def client(api, admin_sessions):
+    return api, admin_sessions
 
 
 def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
@@ -84,8 +41,11 @@ def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
         json={"horizon_days": 7, "scope_type": "store", "scope_key": "all"},
         headers=headers_a,
     )
-    assert sparse_resp.status_code == 201
-    sparse_body = sparse_resp.json()
+    assert sparse_resp.status_code == 202
+    sparse_job = sparse_resp.json()
+    assert sparse_job["status"] == "succeeded"
+    sparse_body = test_client.get(f"/api/v1/stores/{store_id}/forecasts", headers=headers_a).json()
+    assert sparse_body["run_id"] == sparse_job["result"]["run_id"]
     assert sparse_body["algorithm"] == "seasonal_naive_fallback"
     assert sparse_body["metrics"]["eligible"] is False
     assert sparse_body["metrics"]["calibrated_80_interval"] is False
@@ -128,8 +88,11 @@ def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
         json={"horizon_days": 14, "scope_type": "store", "scope_key": "all"},
         headers=headers_a,
     )
-    assert elig_resp.status_code == 201
-    elig_body = elig_resp.json()
+    assert elig_resp.status_code == 202
+    elig_job = elig_resp.json()
+    assert elig_job["status"] == "succeeded"
+    elig_body = test_client.get(f"/api/v1/stores/{store_id}/forecasts", headers=headers_a).json()
+    assert elig_body["run_id"] == elig_job["result"]["run_id"]
     assert elig_body["metrics"]["eligible"] is True
     assert elig_body["metrics"]["calibrated_80_interval"] is True
     assert len(elig_body["points"]) == 14
@@ -145,16 +108,18 @@ def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
 
     # 3. Run anomaly detection -> catches the day-90 spike
     detect_resp = test_client.post(f"/api/v1/stores/{store_id}/anomalies/detect", headers=headers_a)
-    assert detect_resp.status_code == 201
-    assert detect_resp.json()["detected_count"] >= 1
+    assert detect_resp.status_code == 202
+    assert detect_resp.json()["status"] == "succeeded"
+    assert detect_resp.json()["result"]["detected_count"] >= 1
     spike_day = (date(2026, 9, 1) + timedelta(days=90)).isoformat()
-    spike_alerts = [a for a in detect_resp.json()["anomalies"] if a["event_date"] == spike_day]
+    listed = test_client.get(f"/api/v1/stores/{store_id}/anomalies", headers=headers_a).json()["items"]
+    spike_alerts = [a for a in listed if a["event_date"] == spike_day]
     assert len(spike_alerts) >= 1
     alert_id = spike_alerts[0]["id"]
 
     # Re-running does not create duplicate alerts
     detect_again = test_client.post(f"/api/v1/stores/{store_id}/anomalies/detect", headers=headers_a)
-    assert detect_again.json()["detected_count"] == 0
+    assert detect_again.json()["result"]["detected_count"] == 0
 
     # Acknowledge alert
     patch_resp = test_client.patch(

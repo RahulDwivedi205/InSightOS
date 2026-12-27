@@ -22,6 +22,8 @@ logger = logging.getLogger("insightos.api")
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.api_env == "production" and settings.jobs_inline:
+        raise RuntimeError("JOBS_INLINE must be false in production: jobs belong on the worker.")
     app = FastAPI(
         title="InsightOS API",
         version="0.2.0",

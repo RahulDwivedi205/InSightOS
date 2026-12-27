@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { describeJob, waitForJob, type JobRecord } from "@/lib/jobs";
 
 interface ForecastPoint {
   forecast_date: string;
@@ -41,6 +42,7 @@ export default function ForecastsPage() {
   const [forecast, setForecast] = useState<ForecastRunResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [jobNote, setJobNote] = useState<string | null>(null);
 
   const loadLatest = useCallback(async (t: string, s: string, st: string, sk: string) => {
     if (!t || !s) return;
@@ -70,18 +72,18 @@ export default function ForecastsPage() {
     setError(null);
     setBusy(true);
     try {
-      const data = await apiRequest<ForecastRunResponse>(`/stores/${storeId}/forecast-runs`, token, {
+      const key = scopeKey.trim() || "all";
+      const job = await apiRequest<JobRecord>(`/stores/${storeId}/forecast-runs`, token, {
         method: "POST",
-        body: JSON.stringify({
-          horizon_days: horizon,
-          scope_type: scopeType,
-          scope_key: scopeKey.trim() || "all",
-        }),
+        body: JSON.stringify({ horizon_days: horizon, scope_type: scopeType, scope_key: key }),
       });
-      setForecast(data);
+      setJobNote(describeJob(job));
+      await waitForJob(job, token, { onProgress: (j) => setJobNote(describeJob(j)) });
+      await loadLatest(token, storeId, scopeType, key);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate forecast.");
     } finally {
+      setJobNote(null);
       setBusy(false);
     }
   }
@@ -152,6 +154,16 @@ export default function ForecastsPage() {
           {busy ? "Forecasting..." : "Generate Forecast"}
         </button>
       </section>
+
+      {jobNote && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-800"
+        >
+          {jobNote}
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

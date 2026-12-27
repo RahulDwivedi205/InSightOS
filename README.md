@@ -26,9 +26,41 @@ Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into ve
    pip install -e ".[dev]"
    uvicorn app.main:app --reload
    ```
-4. Run Frontend:
+4. Apply migrations, then run the worker (imports, forecasts and anomaly scans are background jobs):
+   ```bash
+   cd apps/api && source .venv/bin/activate
+   alembic upgrade head
+   cd ../.. && PYTHONPATH=apps/api python -m worker.main
+   ```
+   Without Redis/worker, set `JOBS_INLINE=true` in `.env` to run jobs inside the API request (dev only).
+5. Run Frontend:
    ```bash
    cd apps/web
    npm install
    npm run dev
    ```
+
+## Full stack in Docker
+
+```bash
+docker compose -f infra/docker/compose.yaml --profile app up -d --build
+```
+
+Starts Postgres, Redis, a one-shot `migrate` service (migrations + least-privilege `insightos_app` role),
+the API on port 8000 and the worker. API and worker share the `uploads` volume and connect as
+`insightos_app`, which cannot bypass row-level security. Change that role's password
+(`infra/docker/init-app-role.sql`, `APP_DATABASE_URL`) before any shared deployment.
+
+## Background jobs
+
+Long-running work returns `202 Accepted` with a job (`GET /api/v1/jobs/{id}`, `GET /api/v1/stores/{id}/jobs`):
+
+| Endpoint | Job type | Result |
+|---|---|---|
+| `POST /imports/{id}/validate` | `import.validate` | import moves to `awaiting_confirmation` or `failed` |
+| `POST /imports/{id}/confirm` | `import.commit` | commits, then queues `store.refresh` (14-day forecast + anomaly scan) |
+| `POST /stores/{id}/forecast-runs` | `forecast.run` | `result.run_id`; read via `GET /stores/{id}/forecasts` |
+| `POST /stores/{id}/anomalies/detect` | `anomaly.detect` | `result.detected_count` |
+
+Jobs retry transient failures up to 3 attempts (15s/60s backoff); validation errors fail immediately.
+Queue messages carry only `(job_id, workspace_id)`: the worker re-reads everything under RLS.
