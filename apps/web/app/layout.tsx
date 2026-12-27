@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
+import { Red_Hat_Display, Red_Hat_Mono, Red_Hat_Text } from "next/font/google";
 import "./globals.css";
-import { AppProvider } from "@/components/app-context";
-import { AppShell } from "@/components/app-shell";
+
+const display = Red_Hat_Display({ subsets: ["latin"], variable: "--font-rh-display" });
+const text = Red_Hat_Text({ subsets: ["latin"], variable: "--font-rh-text" });
+const mono = Red_Hat_Mono({ subsets: ["latin"], variable: "--font-rh-mono" });
 
 export const metadata: Metadata = {
-  title: "InsightOS — E-Commerce AI Intelligence",
+  title: {
+    default: "InsightOS — E-Commerce Intelligence",
+    template: "%s — InsightOS",
+  },
   description:
-    "Turn merchant transaction data into trustworthy decisions: verified dashboards, demand forecasts, anomaly alerts, and grounded conversational insights.",
+    "Turn merchant transaction data into trustworthy decisions: dashboards, demand forecasts, anomaly alerts, and grounded conversational insights.",
 };
 
 export default function RootLayout({
@@ -15,12 +21,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">
-        <AppProvider>
-          <AppShell>{children}</AppShell>
-        </AppProvider>
-      </body>
+    <html lang="en" className={`${display.variable} ${text.variable} ${mono.variable}`}>
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

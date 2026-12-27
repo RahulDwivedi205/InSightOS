@@ -1,0 +1,139 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Menu, Store as StoreIcon, X } from "lucide-react";
+import { fetchApiHealth } from "@/lib/api";
+import { useSupabaseSessionSync } from "@/lib/session";
+import { NAV_LINKS } from "./nav-links";
+import { Logo } from "@/components/ui";
+
+function ApiStatus() {
+  const [online, setOnline] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetchApiHealth().then((h) => setOnline(h !== null));
+  }, []);
+  return (
+    <div className="flex items-center gap-2.5 px-3 text-[13px] text-smoke-2">
+      <span
+        className={`h-2 w-2 rounded-full ${
+          online === null ? "bg-smoke-2" : online ? "bg-[#4cc38a]" : "bg-signal-lift"
+        }`}
+      />
+      {online === null ? "Checking API" : online ? "API connected" : "API offline"}
+    </div>
+  );
+}
+
+function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  return (
+    <div className="flex h-full flex-col py-6 pr-10 pl-4 text-white">
+      <Link href="/" className="px-3" onClick={onNavigate} aria-label="InsightOS home">
+        <Logo />
+      </Link>
+      <nav aria-label="Main" className="mt-10 flex flex-col gap-1">
+        {NAV_LINKS.map(({ href, label, icon: Icon, tab }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`group relative flex h-12 items-center gap-3.5 pr-3 pl-3 text-[16px] font-semibold transition-colors ${
+                active ? `${tab} -mr-10 text-ink` : "text-smoke-2 hover:text-white"
+              }`}
+            >
+              <Icon className="h-[19px] w-[19px]" strokeWidth={2.1} aria-hidden="true" />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="mt-auto space-y-5 pt-8">
+        <Link
+          href="/onboarding"
+          onClick={onNavigate}
+          aria-current={pathname === "/onboarding" ? "page" : undefined}
+          className={`flex h-11 items-center gap-2.5 rounded-control border px-3.5 text-[15px] font-medium transition-colors hover:border-white hover:bg-white hover:text-ink ${
+            pathname === "/onboarding" ? "border-white" : "border-white/25"
+          }`}
+        >
+          <StoreIcon className="h-[17px] w-[17px]" aria-hidden="true" />
+          Store setup
+        </Link>
+        <ApiStatus />
+      </div>
+    </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  useSupabaseSessionSync();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
+  return (
+    <div className="min-h-screen bg-paper lg:pl-[272px]">
+      <aside className="fixed inset-y-0 left-0 hidden w-[272px] overflow-hidden bg-ink lg:block">
+        <Sidebar pathname={pathname} />
+        <div className="sprocket pointer-events-none absolute inset-y-0 right-0 w-7 bg-paper" aria-hidden="true" />
+      </aside>
+
+      <div className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink px-5 text-white lg:hidden">
+        <Link href="/" aria-label="InsightOS home">
+          <Logo />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={open}
+          className="-mr-2 grid h-11 w-11 place-items-center"
+        >
+          <Menu className="h-6 w-6" />
+        </button>
+      </div>
+
+      {open && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button
+            type="button"
+            aria-label="Close menu"
+            tabIndex={-1}
+            className="absolute inset-0 bg-ink/60"
+            onClick={() => setOpen(false)}
+          />
+          <div className="anim-rise absolute inset-y-0 right-0 w-[290px] max-w-[85vw] overflow-y-auto bg-ink">
+            <Sidebar pathname={pathname} onNavigate={() => setOpen(false)} />
+            <button
+              type="button"
+              autoFocus
+              aria-label="Close menu"
+              onClick={() => setOpen(false)}
+              className="absolute top-4 right-3 grid h-11 w-11 place-items-center text-white"
+            >
+              <X className="h-6 w-6" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-[1320px] space-y-6 px-4 pt-6 pb-24 sm:px-7 lg:pt-8 lg:pl-4">
+        {children}
+      </main>
+    </div>
+  );
+}
