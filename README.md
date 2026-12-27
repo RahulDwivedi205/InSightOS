@@ -3,7 +3,7 @@
 Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into verified dashboards, demand forecasts, anomaly alerts, and grounded conversational insights.
 
 ## Architecture
-- **Frontend**: `apps/web` (Next.js, TypeScript, Tailwind CSS, Supabase Auth)
+- **Frontend**: `apps/web` (Next.js, TypeScript, Tailwind CSS)
 - **API**: `apps/api` (Python FastAPI, Pydantic, SQLAlchemy, Alembic)
 - **Worker**: `worker/` (Redis + RQ background ETL, aggregates, ML training/scoring)
 - **ML**: `ml/` (Point-in-time features, seasonal baselines, XGBoost, Isolation Forest)

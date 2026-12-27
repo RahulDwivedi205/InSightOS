@@ -1,3 +1,5 @@
+import { clearSession, readAccessToken, readRefreshToken, saveTokens, type TokenPair } from "./session";
+
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
@@ -79,8 +81,8 @@ interface FieldError {
 }
 
 /** The API sends its own `message`; FastAPI's validation errors arrive as a `detail` list. */
-function readError(body: { message?: unknown; detail?: unknown }, status: number): string {
-  if (status === 401) return "Your session has expired. Log in again to carry on.";
+export function readError(body: { message?: unknown; detail?: unknown }, status: number, signedIn = true): string {
+  if (status === 401 && signedIn) return "Your session has expired. Log in again to carry on.";
   if (typeof body.message === "string") return body.message;
   if (typeof body.detail === "string") return body.detail;
   if (Array.isArray(body.detail)) {
@@ -91,7 +93,42 @@ function readError(body: { message?: unknown; detail?: unknown }, status: number
   return `Request failed (${status})`;
 }
 
-async function send(path: string, token: string, options: RequestInit): Promise<Response> {
+let refreshing: Promise<string | null> | null = null;
+
+/** Swaps the refresh token for a new pair, once at a time per tab. Resolves to the new access
+    token, or null when the session is over (the user has to log in again). */
+export function refreshAccessToken(): Promise<string | null> {
+  refreshing ??= (async () => {
+    const sent = readRefreshToken();
+    if (!sent) return null;
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: sent }),
+      });
+      if (res.ok) {
+        const tokens = (await res.json()) as TokenPair;
+        saveTokens(tokens);
+        return tokens.access_token;
+      }
+      if (res.status === 409) {
+        // Another tab refreshed this session a moment ago and is saving the new pair.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return readRefreshToken() !== sent ? readAccessToken() : null;
+      }
+      if (res.status === 401 && readRefreshToken() === sent) clearSession();
+      return null;
+    } catch {
+      return null; // offline: keep the session, the next request tries again
+    }
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function send(path: string, token: string, options: RequestInit, retry = true): Promise<Response> {
   const headers = new Headers(options.headers);
   headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -104,6 +141,10 @@ async function send(path: string, token: string, options: RequestInit): Promise<
   } catch (err) {
     if (options.signal?.aborted) throw err;
     throw new ApiError("Can't reach the InsightOS API. Check that it's running, then try again.", 0);
+  }
+  if (res.status === 401 && retry && readRefreshToken()) {
+    const fresh = await refreshAccessToken();
+    if (fresh) return send(path, fresh, options, false);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

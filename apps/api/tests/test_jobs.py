@@ -8,12 +8,12 @@ from redis import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import select
 
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.jobs import handlers, runner
 from app.jobs.handlers import Handler, JobFailed
 from app.main import app
 from app.models import Job
-from tests.conftest import TEST_JWT_SECRET, make_token
+from tests.conftest import make_token, settings_for_tests
 
 HEADERS = {"Authorization": f"Bearer {make_token('jobs-owner')}"}
 ORDERS = (
@@ -164,9 +164,7 @@ def test_queue_path_with_real_worker(client, db_engines, monkeypatch, tmp_path):
     c, _ = client
     store_id = _store(c)
     queue_name = f"insightos-test-{uuid.uuid4().hex[:8]}"
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        supabase_jwt_secret=TEST_JWT_SECRET,
-        supabase_jwt_audience="authenticated",
+    app.dependency_overrides[get_settings] = lambda: settings_for_tests(
         storage_local_root=str(tmp_path / "q"),
         jobs_inline=False,
         job_queue_name=queue_name,
@@ -193,9 +191,7 @@ def test_queue_path_with_real_worker(client, db_engines, monkeypatch, tmp_path):
 def test_queue_outage_returns_503_and_records_failure(client, tmp_path):
     c, sf = client
     store_id = _store(c)
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        supabase_jwt_secret=TEST_JWT_SECRET,
-        supabase_jwt_audience="authenticated",
+    app.dependency_overrides[get_settings] = lambda: settings_for_tests(
         storage_local_root=str(tmp_path / "q"),
         jobs_inline=False,
         redis_url="redis://127.0.0.1:1/0",  # nothing listens here

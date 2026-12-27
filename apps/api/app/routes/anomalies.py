@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.supabase import AuthenticatedUser, get_current_user
+from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError

@@ -1,9 +1,13 @@
 # InsightOS Production Deployment Checklist
 
-1. **Supabase Project**
-   - Create a Supabase project and enable Email Auth.
-   - Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `apps/web/.env.local` (or Vercel).
-   - Set `SUPABASE_URL`, `SUPABASE_JWKS_URL`, and `SUPABASE_JWT_SECRET` in the API environment.
+1. **Sign-in**
+   - Set `AUTH_JWT_SECRET` in the API environment to at least 32 random bytes
+     (`python -c "import secrets; print(secrets.token_urlsafe(48))"`); the API refuses to start
+     in production without it. Store it as a secret, never in Git. Rotating it signs everyone out.
+   - Passwords are hashed with Argon2id; refresh tokens are stored only as SHA-256 hashes.
+   - Run the API behind your proxy with `uvicorn --proxy-headers --forwarded-allow-ips=<proxy>`
+     so login rate limits see the real client IP.
+   - Not yet built: email verification and password reset (both need an email provider).
 2. **PostgreSQL**
    - Run migrations with admin credentials:
      `alembic upgrade head`

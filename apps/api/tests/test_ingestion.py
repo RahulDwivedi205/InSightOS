@@ -1,23 +1,16 @@
 import json
 from pathlib import Path
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.models import DailyMetric
+from tests.conftest import make_token
 
-TEST_JWT_SECRET = "test-super-secret-jwt-key-32bytes"
 FIXTURE_DIR = Path(__file__).resolve().parents[3] / "data" / "fixtures" / "mini_store"
 
 
-def make_token(user_id: str, email: str) -> str:
-    return jwt.encode(
-        {"sub": user_id, "email": email, "aud": "authenticated"},
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
 
 
 @pytest.fixture()

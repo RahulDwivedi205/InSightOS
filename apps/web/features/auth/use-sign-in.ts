@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { loadSupabase, saveToken } from "@/lib/session";
+import { authenticate } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 
 export type AuthMode = "signin" | "signup";
@@ -12,18 +12,8 @@ export function useSignIn(onSignedIn?: () => void) {
   const submit = (mode: AuthMode, email: string, password: string) =>
     run(async () => {
       setStatus(null);
-      const { auth } = await loadSupabase();
-      const { data, error: refused } =
-        mode === "signin"
-          ? await auth.signInWithPassword({ email, password })
-          : await auth.signUp({ email, password });
-      if (refused) throw refused;
-      if (!data.session) {
-        setStatus("Check your email to confirm your account.");
-        return;
-      }
-      saveToken(data.session.access_token);
-      setStatus("Signed in.");
+      await authenticate(mode, email, password);
+      setStatus(mode === "signin" ? "Signed in." : "Account created.");
       onSignedIn?.();
     });
 

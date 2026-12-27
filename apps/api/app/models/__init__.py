@@ -2,6 +2,7 @@ from app.models.base import Base
 from app.models.core import (
     Anomaly,
     AuditEvent,
+    AuthSession,
     ChatMessage,
     ChatSession,
     Customer,
@@ -25,6 +26,7 @@ from app.models.core import (
 __all__ = [
     "Anomaly",
     "AuditEvent",
+    "AuthSession",
     "Base",
     "ChatMessage",
     "ChatSession",

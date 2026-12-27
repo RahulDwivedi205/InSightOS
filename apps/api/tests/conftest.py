@@ -17,6 +17,8 @@ from pathlib import Path
 # Uploads and model artifacts written by jobs go to a throwaway directory, never the repo.
 os.environ["STORAGE_LOCAL_ROOT"] = tempfile.mkdtemp(prefix="insightos-tests-")
 
+from datetime import UTC, datetime, timedelta
+
 import jwt
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +26,8 @@ from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.auth.ratelimit import get_rate_limiter
+from app.auth.tokens import AUDIENCE, ISSUER
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.main import app
@@ -39,11 +43,19 @@ APP_ROLE_SQL = Path(__file__).resolve().parents[3] / "infra" / "docker" / "init-
 
 
 def make_token(user_id: str, email: str = "user@example.com") -> str:
+    """An access token as the API issues them (long-lived, for tests)."""
+    now = datetime.now(UTC)
     return jwt.encode(
-        {"sub": user_id, "email": email, "aud": "authenticated"},
+        {"iss": ISSUER, "aud": AUDIENCE, "sub": user_id, "email": email, "typ": "access",
+         "iat": now, "exp": now + timedelta(days=1)},
         TEST_JWT_SECRET,
         algorithm="HS256",
     )
+
+
+def settings_for_tests(**overrides) -> Settings:
+    base = {"auth_jwt_secret": TEST_JWT_SECRET, "auth_rate_limit_backend": "memory"}
+    return Settings(**{**base, **overrides})
 
 
 @pytest.fixture(scope="session")
@@ -111,12 +123,11 @@ def api(db_engines, tmp_path) -> Iterator[TestClient]:
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        supabase_jwt_secret=TEST_JWT_SECRET,
-        supabase_jwt_audience="authenticated",
+    app.dependency_overrides[get_settings] = lambda: settings_for_tests(
         storage_local_root=str(tmp_path / "quarantine"),
         jobs_inline=True,  # jobs run inside the request; the queue path is tested separately
     )
+    get_rate_limiter.cache_clear()  # fresh login-attempt counters for every test
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

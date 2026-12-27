@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, Store as StoreIcon, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, Menu, Store as StoreIcon, X } from "lucide-react";
 import { fetchApiHealth } from "@/lib/api";
-import { useSupabaseSessionSync } from "@/lib/session";
+import { logOut } from "@/lib/auth";
+import { useSession } from "@/lib/session";
 import { NAV_LINKS } from "./nav-links";
 import { Logo } from "@/components/ui";
 
@@ -23,6 +24,25 @@ function ApiStatus() {
       />
       {online === null ? "Checking API" : online ? "API connected" : "API offline"}
     </div>
+  );
+}
+
+function LogOutButton() {
+  const router = useRouter();
+  const { token } = useSession();
+  if (!token) return null;
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        await logOut();
+        router.push("/login");
+      }}
+      className="flex h-10 w-full items-center gap-2.5 px-3.5 text-[15px] font-medium text-smoke-2 transition-colors hover:text-white"
+    >
+      <LogOut className="h-[17px] w-[17px]" aria-hidden="true" />
+      Log out
+    </button>
   );
 }
 
@@ -63,6 +83,7 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
           <StoreIcon className="h-[17px] w-[17px]" aria-hidden="true" />
           Store setup
         </Link>
+        <LogOutButton />
         <ApiStatus />
       </div>
     </div>
@@ -72,7 +93,6 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  useSupabaseSessionSync();
 
   useEffect(() => {
     if (!open) return;
