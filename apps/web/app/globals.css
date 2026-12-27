@@ -1,45 +1,471 @@
 @import "tailwindcss";
 
+/* InsightOS design tokens. Every screen draws from this block. */
+@theme {
+  --color-ink: #121316;
+  --color-carbon: #1c1e22;
+  --color-carbon-2: #2c2f35;
+  --color-paper: #eef0f3;
+  --color-paper-2: #dfe2e7;
+  --color-line: #d3d7dd;
+  --color-control: #7f858e;
+  --color-smoke: #515761;
+  --color-smoke-2: #a9afb8;
+  --color-ghost: #868c96;
+
+  /* Heat: what a thermal print head does to paper. */
+  --color-signal: #e0330f;
+  --color-signal-deep: #b92708;
+  --color-signal-lift: #ff6236;
+  --color-signal-wash: #ffe9e1;
+  --color-ember: #ff7a2f;
+
+  /* The coloured copies of a multi-part form. Each area of the app owns one. */
+  --color-canary: #ffdf5e;
+  --color-canary-wash: #fff4c4;
+  --color-pink: #ffc2cc;
+  --color-pink-wash: #ffe6ea;
+  --color-mint: #b9e6cd;
+  --color-mint-wash: #e0f4e8;
+
+  --color-moss: #17643c;
+  --color-moss-wash: #e0f4e8;
+  --color-amber: #6f4700;
+  --color-amber-wash: #fff4c4;
+  --color-crimson: #9b1038;
+  --color-crimson-wash: #ffe6ea;
+
+  --font-display: var(--font-rh-display), "Arial Black", sans-serif;
+  --font-sans: var(--font-rh-text), system-ui, sans-serif;
+  --font-mono: var(--font-rh-mono), ui-monospace, monospace;
+
+  --radius-control: 6px;
+  --radius-panel: 6px;
+
+  --ease-out-firm: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 :root {
   color-scheme: light;
-  --background: #fafafa;
-  --surface: #ffffff;
-  --surface-muted: #f4f4f5;
-  --border: #e4e4e7;
-  --foreground: #09090b;
-  --muted-foreground: #71717a;
-  --accent: #0f172a;
-  --brand: #059669;
-  --brand-soft: #ecfdf5;
 }
 
-html,
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+::selection {
+  background: var(--color-signal);
+  color: #fff;
 }
 
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #059669;
+:focus-visible {
+  outline: 2px solid var(--color-signal);
   outline-offset: 2px;
 }
 
+@layer base {
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  .headline {
+    font-family: var(--font-display);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: -0.035em;
+    word-spacing: 0.08em;
+    line-height: 0.92;
+    text-wrap: balance;
+  }
+  .title {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    word-spacing: 0.05em;
+    line-height: 1.1;
+  }
+  .figure {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    word-spacing: 0.08em;
+    line-height: 1;
+  }
+
+  /* Form controls */
+  .label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-smoke);
+  }
+  .input {
+    width: 100%;
+    height: 44px;
+    border: 1px solid var(--color-control);
+    border-radius: var(--radius-control);
+    background: #fff;
+    padding: 0 13px;
+    font-size: 15px;
+    color: var(--color-ink);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .input::placeholder {
+    color: #6a707a;
+  }
+  .input:hover {
+    border-color: var(--color-ink);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--color-signal);
+    box-shadow: 0 0 0 3px rgb(224 51 15 / 0.16);
+  }
+  select.input {
+    appearance: none;
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23121316' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 13px center;
+  }
+
+  /* Plain buttons */
+  .btn {
+    display: inline-flex;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: var(--radius-control);
+    padding: 0 18px;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 0.18s,
+      color 0.18s,
+      border-color 0.18s,
+      transform 0.12s;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .btn-sm {
+    height: 36px;
+    padding: 0 13px;
+    font-size: 14px;
+  }
+  .btn-dark {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .btn-dark:hover:not(:disabled) {
+    background: var(--color-signal);
+  }
+  .btn-line {
+    border: 1px solid var(--color-control);
+    background: #fff;
+  }
+  .btn-line:hover:not(:disabled) {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .btn-danger {
+    border: 1px solid var(--color-crimson);
+    background: #fff;
+    color: var(--color-crimson);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--color-crimson);
+    color: #fff;
+  }
+
+  /* Signature button: on hover the arrow tile sweeps across the whole face. */
+  .sweep {
+    --face: var(--color-signal);
+    --text: #fff;
+    --tile: #fff;
+    --tile-text: var(--color-ink);
+    position: relative;
+    display: inline-flex;
+    height: 48px;
+    align-items: center;
+    border-radius: 8px;
+    background: var(--face);
+    padding: 0 20px 0 56px;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--text);
+    transition:
+      color 0.25s,
+      transform 0.12s;
+  }
+  .sweep-light {
+    --face: #fff;
+    --text: var(--color-ink);
+    --tile: var(--color-ink);
+    --tile-text: #fff;
+  }
+  .sweep-dark {
+    --face: var(--color-ink);
+  }
+  .sweep-tile {
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: 40px;
+    border-radius: 5px;
+    background: var(--tile);
+    transition: width 0.38s var(--ease-out-firm);
+  }
+  .sweep-icon {
+    position: absolute;
+    left: 15px;
+    color: var(--tile-text);
+    transition: transform 0.38s var(--ease-out-firm);
+  }
+  .sweep-label {
+    position: relative;
+  }
+  .sweep:hover:not(:disabled) {
+    color: var(--tile-text);
+  }
+  .sweep:hover:not(:disabled) .sweep-tile {
+    width: calc(100% - 8px);
+  }
+  .sweep:hover:not(:disabled) .sweep-icon {
+    transform: translateX(4px);
+  }
+  .sweep:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .sweep:disabled {
+    opacity: 0.45;
+  }
+
+  /* Data tables */
+  .ledger {
+    width: 100%;
+    text-align: left;
+    font-size: 15px;
+  }
+  .ledger th {
+    padding: 0 16px 10px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-smoke);
+    white-space: nowrap;
+  }
+  .ledger td {
+    border-top: 1px solid var(--color-line);
+    padding: 12px 16px 12px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .ledger th:last-child,
+  .ledger td:last-child {
+    padding-right: 0;
+  }
+  .ledger tbody tr {
+    transition: background-color 0.12s;
+  }
+  .ledger tbody tr:hover {
+    background: var(--color-paper);
+  }
+
+  /* Receipt with a torn lower edge */
+  .receipt {
+    --tooth: 7px;
+    padding-bottom: calc(var(--tooth) * 2 + 14px);
+    mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% /
+        calc(var(--tooth) * 2) var(--tooth) repeat-x,
+      linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--tooth)) no-repeat;
+  }
+  .rule-dash {
+    border-top: 1.5px dashed currentColor;
+    opacity: 0.35;
+  }
+
+  /* A sheet from a continuous form: perforated where the next one tears off. */
+  .sheet {
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    padding-bottom: 6px;
+    mask:
+      radial-gradient(circle at 50% 100%, #0000 4px, #000 4.5px) 0 0 / 18px 100% repeat-x;
+  }
+  .panel-offset {
+    box-shadow: 0 1px 0 var(--color-line), 0 18px 40px -28px rgb(18 19 22 / 0.5);
+  }
+
+  /* Tractor-feed holes down the edge of the app. */
+  .sprocket {
+    background-image: radial-gradient(circle, var(--color-ink) 4.5px, transparent 5px);
+    background-size: 100% 30px;
+  }
+
+  /* Landing page: parts of one form. Each slides over the last and leaves its title showing. */
+  .part {
+    border-top: 2px solid var(--color-ink);
+  }
+  @media (min-width: 1024px) and (min-height: 780px) {
+    .part {
+      position: sticky;
+      top: calc(var(--i) * 62px);
+      min-height: calc(100vh - var(--i) * 62px);
+    }
+  }
+
+  /* A sheet of paper with its top corner folded over. */
+  .file-sheet {
+    clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%);
+  }
+  .file-sheet::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    border: 13px solid;
+    border-color: transparent transparent rgb(18 19 22 / 0.28) rgb(18 19 22 / 0.28);
+  }
+
+  .hatch {
+    background: repeating-linear-gradient(-55deg, currentColor 0 3px, transparent 3px 6px);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+
+  .heat-fallback {
+    background: linear-gradient(172deg, #ec4117 10%, #ff7a2f 48%, #ffdf5e 92%);
+  }
+
+  .grid-lines {
+    background-image:
+      linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 88px 88px;
+  }
+}
+
+.located {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+/* Motion. Content is always visible without it. */
+@keyframes print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -36px;
+  }
+  to {
+    clip-path: inset(0 0 -10% 0);
+    translate: 0 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% -10% -10% 0);
+  }
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-34px);
+  }
+}
+@keyframes belt {
+  50% {
+    transform: translate(12px, 7px);
+  }
+}
+@keyframes feed {
+  from {
+    transform: translateY(26px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .anim-draw {
+    animation: draw 1.4s var(--ease-out-firm) both;
+  }
+  .anim-drop {
+    animation: drop 0.5s var(--ease-out-firm) both;
+  }
+  .anim-belt {
+    animation: belt 0.9s ease-in-out infinite;
+  }
+  .anim-feed {
+    animation: feed 0.9s steps(9) infinite alternate;
+  }
+  .anim-print {
+    animation: print 1.1s steps(22) both;
+  }
+  .anim-rise {
+    animation: rise 0.55s var(--ease-out-firm) both;
+  }
+  .anim-grow {
+    transform-origin: bottom;
+    animation: grow-y 0.6s var(--ease-out-firm) both;
+  }
+  .anim-pulse {
+    animation: pulse-dot 1s ease-in-out infinite;
+  }
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
 }
