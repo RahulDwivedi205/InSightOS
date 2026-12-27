@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import AppError, app_error_handler
 from app.routes.analytics import router as analytics_router
+from app.routes.anomalies import router as anomalies_router
+from app.routes.forecasts import router as forecasts_router
 from app.routes.health import router as health_router
 from app.routes.imports import router as imports_router
 from app.routes.workspaces import router as workspaces_router
@@ -41,6 +43,8 @@ def create_app() -> FastAPI:
     app.include_router(workspaces_router, prefix="/api/v1")
     app.include_router(imports_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")
+    app.include_router(forecasts_router, prefix="/api/v1")
+    app.include_router(anomalies_router, prefix="/api/v1")
 
     return app
 
