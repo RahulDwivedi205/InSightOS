@@ -1,3 +1,5 @@
+import logging
+import time
 import uuid
 
 from fastapi import FastAPI, Request
@@ -11,39 +13,58 @@ from app.routes.anomalies import router as anomalies_router
 from app.routes.forecasts import router as forecasts_router
 from app.routes.health import router as health_router
 from app.routes.imports import router as imports_router
+from app.routes.jobs import router as jobs_router
 from app.routes.settings import router as settings_router
 from app.routes.workspaces import router as workspaces_router
+
+logger = logging.getLogger("insightos.api")
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title="InsightOS API",
-        version="0.1.0",
+        version="0.2.0",
         openapi_url="/api/v1/openapi.json",
-        docs_url="/api/v1/docs",
+        docs_url="/api/v1/docs" if settings.api_env != "production" else None,
     )
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
     )
 
     @app.middleware("http")
-    async def attach_request_id(request: Request, call_next):
+    async def attach_request_id_and_security_headers(request: Request, call_next):
         request_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:12]}"
         request.state.request_id = request_id
+        start = time.perf_counter()
         response = await call_next(request)
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+        logger.info(
+            "http_request method=%s path=%s status=%s duration_ms=%s request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+            request_id,
+        )
         return response
 
     app.add_exception_handler(AppError, app_error_handler)
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(workspaces_router, prefix="/api/v1")
     app.include_router(imports_router, prefix="/api/v1")
+    app.include_router(jobs_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")
     app.include_router(forecasts_router, prefix="/api/v1")
     app.include_router(anomalies_router, prefix="/api/v1")
