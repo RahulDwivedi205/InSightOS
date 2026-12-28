@@ -306,8 +306,9 @@ def _describe_selection(metrics: dict, selection: ModelRun, level: dict, series_
         },
     )
     if not level["promoted"]:
+        label = BASELINE_LABELS.get(strongest, strongest)
         metrics["limitations"].append(
-            f"Kept the {BASELINE_LABELS.get(strongest, strongest)} baseline: the XGBoost challenger "
+            f"Kept the baseline ({label.removeprefix('the ')}): the XGBoost challenger "
             f"did not pass the promotion gate ({' '.join(level['gate_reasons'])})"
         )
     if not level["calibrated"]:
