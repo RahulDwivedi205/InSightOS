@@ -108,7 +108,10 @@ def get_or_create_selection(db: Session, store: Store, panel: Panel) -> ModelRun
     report = dict(selection.report)
     if selection.final_model is not None:
         key = artifact_key(store.workspace_id, store.id, run.id)
-        report["artifact"] = {"key": key, "sha256": save_model(selection.final_model, key)}
+        report["artifact"] = {
+            "key": key,
+            "sha256": save_model(selection.final_model, key, db=db, workspace_id=store.workspace_id),
+        }
         run.artifact_key = key
     run.metrics = report
     db.flush()
@@ -116,14 +119,14 @@ def get_or_create_selection(db: Session, store: Store, panel: Panel) -> ModelRun
 
 
 def _champion_forecast(
-    selection: ModelRun, panel: Panel, row: int, horizon: int, level: dict[str, Any]
+    db: Session, selection: ModelRun, panel: Panel, row: int, horizon: int, level: dict[str, Any]
 ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None]:
     rows = np.array([row])
     origin = panel.n_days
     champion = level["champion"]
     if champion == CHALLENGER:
         artifact = selection.metrics["artifact"]
-        forecaster = PooledXGB(load_model(artifact["key"], artifact["sha256"]))
+        forecaster = PooledXGB(load_model(artifact["key"], artifact["sha256"], db=db))
     else:
         forecaster = next(b for b in BASELINES if b.name == champion)
     point = forecaster.forecast(panel, rows, origin, horizon)[0]
@@ -219,7 +222,7 @@ def generate_forecast_run(
         selection = get_or_create_selection(db, store, panel)
         level = (selection.metrics.get("levels") or {}).get(scope_type) if selection else None
         if selection is not None and level is not None:
-            point, lower, upper = _champion_forecast(selection, panel, row, horizon_days, level)
+            point, lower, upper = _champion_forecast(db, selection, panel, row, horizon_days, level)
             _describe_selection(metrics, selection, level, f"{scope_type}|{scope_key}")
             return finish(level["champion"], cutoff, point, lower, upper, selection)
         metrics["limitations"].append(
@@ -241,7 +244,7 @@ def generate_forecast_run(
             selection = get_or_create_selection(db, store, panel)
             level = (selection.metrics.get("levels") or {}).get("category") if selection else None
             if selection is not None and level is not None:
-                cat_point, _, _ = _champion_forecast(selection, panel, cat_row, horizon_days, level)
+                cat_point, _, _ = _champion_forecast(db, selection, panel, cat_row, horizon_days, level)
                 recent = slice(max(0, panel.n_days - 28), panel.n_days)
                 sku_units = float(np.nansum(panel.values[row, recent]))
                 cat_units = float(np.nansum(panel.values[cat_row, recent]))

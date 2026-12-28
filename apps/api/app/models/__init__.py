@@ -20,6 +20,7 @@ from app.models.core import (
     Product,
     Refund,
     Store,
+    StoredFile,
     User,
     Workspace,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "Product",
     "Refund",
     "Store",
+    "StoredFile",
     "User",
     "Workspace",
 ]

@@ -23,6 +23,7 @@ from app.models import (
     Store,
     Workspace,
 )
+from app.services import filestore
 from app.services.ingestion.rollback import rollback_import
 from app.services.ingestion.storage import get_import_dir
 from app.services.metrics.aggregator import recompute_daily_metrics
@@ -141,6 +142,7 @@ def delete_import(
             metadata_json={"new_data_version": store.data_version, **rollback_counts},
         )
     )
+    filestore.delete_prefix(db, filestore.import_prefix(imp.workspace_id, imp.store_id, imp.id))
     db.commit()
 
     # Raw upload files are no longer needed once the import is removed.
