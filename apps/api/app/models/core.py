@@ -267,6 +267,9 @@ class Order(Base, UUIDPrimaryKeyMixin):
         ),
         CheckConstraint("length(currency) = 3", name="ck_orders_currency_len"),
         Index("ix_orders_store_ordered_at", "store_id", "ordered_at"),
+        # Matches fk_orders_customer so deleting customers (ON DELETE SET NULL) is an index
+        # lookup per row, not a scan of the store's orders.
+        Index("ix_orders_tenant_customer", "workspace_id", "store_id", "customer_id"),
     )
 
 
@@ -301,6 +304,9 @@ class OrderItem(Base, UUIDPrimaryKeyMixin):
         CheckConstraint("unit_price_minor >= 0", name="ck_order_items_price_nonneg"),
         CheckConstraint("discount_minor >= 0", name="ck_order_items_discount_nonneg"),
         Index("ix_order_items_store_product_order", "store_id", "product_id", "order_id"),
+        # Matches fk_order_items_order. Without it the cascade check Postgres runs for every
+        # deleted order scanned the store's lines: 50 s to delete a 100k-line import.
+        Index("ix_order_items_tenant_order", "workspace_id", "store_id", "order_id"),
     )
 
 

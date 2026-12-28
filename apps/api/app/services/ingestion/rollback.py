@@ -14,12 +14,14 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Import, ImportLineage, Order, OrderItem, Product, Refund, Store
+from app.models.base import new_uuid
+from app.services.ingestion.committer import bulk_insert, bulk_update, item_entity_key
 
 _IN_CHUNK = 5000
 
 
-def _chunks(values: Iterable[str]) -> Iterable[list[str]]:
-    buf: list[str] = []
+def _chunks(values: Iterable[Any]) -> Iterable[list[Any]]:
+    buf: list[Any] = []
     for v in values:
         buf.append(v)
         if len(buf) >= _IN_CHUNK:
@@ -53,24 +55,12 @@ def _surviving_versions(
     return surviving
 
 
-def _get_or_create_customer(
-    db: Session, store: Store, cache: dict[str, Customer], external_id: str | None
-) -> Customer | None:
-    if not external_id:
-        return None
-    cust = cache.get(external_id)
-    if cust is None:
-        cust = Customer(
-            workspace_id=store.workspace_id, store_id=store.id, external_customer_id=external_id
-        )
-        db.add(cust)
-        db.flush()
-        cache[external_id] = cust
-    return cust
-
-
 def rollback_import(db: Session, imp: Import, store: Store) -> dict[str, int]:
-    """Undo an import's writes. Caller commits, bumps data_version and recomputes aggregates."""
+    """Undo an import's writes. Caller commits, bumps data_version and recomputes aggregates.
+
+    Set-based: entity ids come from (external key, id) tuples and deletes/updates run in
+    batches, so removing a 100k-line import is a handful of statements rather than one or
+    more per row inside the request."""
     keys_by_type: dict[str, set[str]] = defaultdict(set)
     for entity_type, entity_key in db.execute(
         select(ImportLineage.entity_type, ImportLineage.entity_key).where(
@@ -84,55 +74,75 @@ def rollback_import(db: Session, imp: Import, store: Store) -> dict[str, int]:
         for etype, keys in keys_by_type.items()
     }
 
-    orders_by_ext = {
-        o.external_order_id: o
-        for o in db.execute(select(Order).where(Order.store_id == store.id)).scalars().all()
+    def gone(entity_type: str) -> list[str]:
+        return sorted(keys_by_type.get(entity_type, set()) - surviving.get(entity_type, {}).keys())
+
+    order_ids: dict[str, Any] = dict(
+        db.execute(select(Order.external_order_id, Order.id).where(Order.store_id == store.id)).all()
+    )
+    item_ids: dict[str, Any] = {
+        item_entity_key(ext_order, ext_line): item_id
+        for ext_order, ext_line, item_id in db.execute(
+            select(Order.external_order_id, OrderItem.external_line_id, OrderItem.id)
+            .join(Order, OrderItem.order_id == Order.id)
+            .where(OrderItem.store_id == store.id)
+        ).all()
     }
     products_by_sku = {
         p.sku: p
         for p in db.execute(select(Product).where(Product.store_id == store.id)).scalars().all()
     }
-
-    def find_item(ext_order_id: str, ext_line_id: str) -> OrderItem | None:
-        order = orders_by_ext.get(ext_order_id)
-        if order is None:
-            return None
-        return db.execute(
-            select(OrderItem).where(
-                OrderItem.order_id == order.id, OrderItem.external_line_id == ext_line_id
-            )
-        ).scalar_one_or_none()
-
     counts = {"deleted": 0, "restored": 0}
+    no_sync = {"synchronize_session": False}
 
     # Pass 1: delete entities with no surviving version, children before parents.
-    for ext_ref in keys_by_type.get("refund", set()) - surviving.get("refund", {}).keys():
+    for chunk in _chunks(gone("refund")):
         res = db.execute(
-            delete(Refund).where(Refund.store_id == store.id, Refund.external_refund_id == ext_ref)
+            delete(Refund)
+            .where(Refund.store_id == store.id, Refund.external_refund_id.in_(chunk))
+            .execution_options(**no_sync)
         )
         counts["deleted"] += res.rowcount or 0
 
-    for key in keys_by_type.get("order_item", set()) - surviving.get("order_item", {}).keys():
-        ext_order, ext_line = key.split("|", 1)
-        item = find_item(ext_order, ext_line)
-        if item is not None:
-            # Refunds attached to this line from other imports cannot stand without it.
-            db.execute(delete(Refund).where(Refund.item_id == item.id))
-            db.delete(item)
-            counts["deleted"] += 1
-    db.flush()
+    gone_items = [item_ids.pop(key) for key in gone("order_item") if key in item_ids]
+    for chunk in _chunks(gone_items):
+        # Refunds attached to these lines from other imports cannot stand without them.
+        db.execute(
+            delete(Refund)
+            .where(Refund.store_id == store.id, Refund.item_id.in_(chunk))
+            .execution_options(**no_sync)
+        )
+        db.execute(
+            delete(OrderItem)
+            .where(OrderItem.store_id == store.id, OrderItem.id.in_(chunk))
+            .execution_options(**no_sync)
+        )
+    counts["deleted"] += len(gone_items)
 
-    for ext_order in keys_by_type.get("order", set()) - surviving.get("order", {}).keys():
-        order = orders_by_ext.pop(ext_order, None)
-        if order is not None:
-            item_ids = select(OrderItem.id).where(OrderItem.order_id == order.id)
-            db.execute(delete(Refund).where(Refund.item_id.in_(item_ids)))
-            db.execute(delete(OrderItem).where(OrderItem.order_id == order.id))
-            db.delete(order)
-            counts["deleted"] += 1
-    db.flush()
+    gone_order_keys = [key for key in gone("order") if key in order_ids]
+    gone_orders = [order_ids.pop(key) for key in gone_order_keys]
+    for chunk in _chunks(gone_orders):
+        lines = select(OrderItem.id).where(OrderItem.store_id == store.id, OrderItem.order_id.in_(chunk))
+        db.execute(
+            delete(Refund)
+            .where(Refund.store_id == store.id, Refund.item_id.in_(lines))
+            .execution_options(**no_sync)
+        )
+        db.execute(
+            delete(OrderItem)
+            .where(OrderItem.store_id == store.id, OrderItem.order_id.in_(chunk))
+            .execution_options(**no_sync)
+        )
+        db.execute(
+            delete(Order).where(Order.store_id == store.id, Order.id.in_(chunk)).execution_options(**no_sync)
+        )
+    counts["deleted"] += len(gone_orders)
+    if gone_order_keys:
+        # Their lines went with them.
+        removed = set(gone_order_keys)
+        item_ids = {k: v for k, v in item_ids.items() if k.split("|", 1)[0] not in removed}
 
-    for sku in keys_by_type.get("product", set()) - surviving.get("product", {}).keys():
+    for sku in gone("product"):
         prod = products_by_sku.get(sku)
         if prod is None:
             continue
@@ -152,44 +162,75 @@ def rollback_import(db: Session, imp: Import, store: Store) -> dict[str, int]:
             prod.name = value.get("name", prod.name)
             prod.category = value.get("category", prod.category)
             counts["restored"] += 1
+    db.flush()
 
-    customers = {
-        c.external_customer_id: c
-        for c in db.execute(select(Customer).where(Customer.store_id == store.id)).scalars().all()
-    }
+    customer_ids: dict[str, Any] = dict(
+        db.execute(
+            select(Customer.external_customer_id, Customer.id).where(Customer.store_id == store.id)
+        ).all()
+    )
+    new_customers: list[dict[str, Any]] = []
+    order_updates: list[dict[str, Any]] = []
     for ext_order, value in surviving.get("order", {}).items():
-        order = orders_by_ext.get(ext_order)
-        if order is None:
+        order_id = order_ids.get(ext_order)
+        if order_id is None:
             continue
-        cust = _get_or_create_customer(db, store, customers, value.get("external_customer_id"))
-        order.customer_id = cust.id if cust else None
-        order.ordered_at = datetime.fromisoformat(value["ordered_at"])
-        order.status = value["status"]
-        order.currency = value["currency"]
-        counts["restored"] += 1
+        ext_cust = value.get("external_customer_id")
+        cust_id = None
+        if ext_cust:
+            cust_id = customer_ids.get(ext_cust)
+            if cust_id is None:
+                cust_id = customer_ids[ext_cust] = new_uuid()
+                new_customers.append(
+                    {"id": cust_id, "workspace_id": store.workspace_id, "store_id": store.id,
+                     "external_customer_id": ext_cust}
+                )
+        order_updates.append(
+            {
+                "id": order_id,
+                "customer_id": cust_id,
+                "ordered_at": datetime.fromisoformat(value["ordered_at"]),
+                "status": value["status"],
+                "currency": value["currency"],
+            }
+        )
+    bulk_insert(db, Customer, new_customers)
+    bulk_update(db, Order, order_updates)
+    counts["restored"] += len(order_updates)
 
+    item_updates: list[dict[str, Any]] = []
     for key, value in surviving.get("order_item", {}).items():
-        ext_order, ext_line = key.split("|", 1)
-        item = find_item(ext_order, ext_line)
+        item_id = item_ids.get(key)
         prod = products_by_sku.get(value["sku"])
-        if item is None or prod is None:
+        if item_id is None or prod is None:
             continue
-        item.product_id = prod.id
-        item.quantity = value["quantity"]
-        item.unit_price_minor = value["unit_price_minor"]
-        item.discount_minor = value["discount_minor"]
-        counts["restored"] += 1
+        item_updates.append(
+            {
+                "id": item_id,
+                "product_id": prod.id,
+                "quantity": value["quantity"],
+                "unit_price_minor": value["unit_price_minor"],
+                "discount_minor": value["discount_minor"],
+            }
+        )
+    bulk_update(db, OrderItem, item_updates)
+    counts["restored"] += len(item_updates)
 
-    for ext_ref, value in surviving.get("refund", {}).items():
-        ref = db.execute(
-            select(Refund).where(Refund.store_id == store.id, Refund.external_refund_id == ext_ref)
-        ).scalar_one_or_none()
-        if ref is None:
-            continue
-        ref.refunded_at = datetime.fromisoformat(value["refunded_at"])
-        ref.amount_minor = value["amount_minor"]
-        ref.returned_quantity = value["returned_quantity"]
-        counts["restored"] += 1
+    refund_ids: dict[str, Any] = dict(
+        db.execute(select(Refund.external_refund_id, Refund.id).where(Refund.store_id == store.id)).all()
+    )
+    refund_updates = [
+        {
+            "id": refund_ids[ext_ref],
+            "refunded_at": datetime.fromisoformat(value["refunded_at"]),
+            "amount_minor": value["amount_minor"],
+            "returned_quantity": value["returned_quantity"],
+        }
+        for ext_ref, value in surviving.get("refund", {}).items()
+        if ext_ref in refund_ids
+    ]
+    bulk_update(db, Refund, refund_updates)
+    counts["restored"] += len(refund_updates)
 
     db.flush()
 
@@ -198,10 +239,14 @@ def rollback_import(db: Session, imp: Import, store: Store) -> dict[str, int]:
         Order.store_id == store.id, Order.customer_id.is_not(None)
     )
     db.execute(
-        delete(Customer).where(Customer.store_id == store.id, Customer.id.not_in(referenced))
+        delete(Customer)
+        .where(Customer.store_id == store.id, Customer.id.not_in(referenced))
+        .execution_options(**no_sync)
     )
 
     # This import's lineage is spent; dropping it keeps later rollbacks from resurrecting it.
-    db.execute(delete(ImportLineage).where(ImportLineage.import_id == imp.id))
+    db.execute(
+        delete(ImportLineage).where(ImportLineage.import_id == imp.id).execution_options(**no_sync)
+    )
     db.flush()
     return counts
