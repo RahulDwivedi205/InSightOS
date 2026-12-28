@@ -37,6 +37,13 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       >
         <TextField id="email" label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <TextField id="password" label="Password" type="password" required autoComplete={text.password} value={password} onChange={(e) => setPassword(e.target.value)} />
+        {mode === "signin" && (
+          <p className="-mt-2 text-right text-[14px]">
+            <Link href="/forgot-password" className="font-medium text-smoke underline underline-offset-4 hover:text-ink">
+              Forgot password?
+            </Link>
+          </p>
+        )}
         {error && <Notice tone="error">{error}</Notice>}
         {status && <Notice tone="success">{status}</Notice>}
         <SweepButton type="submit" disabled={busy} className="w-full">

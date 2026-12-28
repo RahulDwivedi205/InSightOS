@@ -30,7 +30,8 @@ export function AnswerSlip({
       ))}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-ink/40 pt-4">
         <span className="text-[13px] break-all text-smoke">
-          Status: {answer.status}, trace <span className="font-mono">{answer.trace_id}</span>
+          {answer.engine === "claude" ? "Answered by Claude, checked against your data" : "Rule-based answer"}
+          {" · "}Status: {answer.status}, trace <span className="font-mono">{answer.trace_id}</span>
         </span>
         <div className="flex gap-2">
           {RATINGS.map(({ value, label, Icon, on }) => (

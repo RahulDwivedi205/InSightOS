@@ -8,6 +8,7 @@ import { fetchApiHealth } from "@/lib/api";
 import { logOut } from "@/lib/auth";
 import { useSession } from "@/lib/session";
 import { NAV_LINKS } from "./nav-links";
+import { VerifyEmailNotice } from "./verify-email-notice";
 import { Logo } from "@/components/ui";
 
 function ApiStatus() {
@@ -152,6 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <main className="mx-auto max-w-[1320px] space-y-6 px-4 pt-6 pb-24 sm:px-7 lg:pt-8 lg:pl-4">
+        <VerifyEmailNotice />
         {children}
       </main>
     </div>

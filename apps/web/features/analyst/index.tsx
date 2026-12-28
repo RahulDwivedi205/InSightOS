@@ -33,8 +33,8 @@ export function Analyst() {
   return (
     <>
       <PageHeader copy="carbon" title={<>Ask the<br />analyst</>} art={<PrinterArt printing={busy} />}>
-        Ask about your store in plain English. Every number comes from a read-only query, shown with
-        its evidence and limits.
+        Ask about your store in plain English, follow-ups included. Every number comes from a
+        read-only query and is checked before you see it, shown with its evidence and limits.
       </PageHeader>
 
       <ConnectNotice>
