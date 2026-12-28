@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # ANTHROPIC_API_KEY is read by the Anthropic SDK itself; this flag only reports whether one
     # is configured so the API can decide without making a call.
     anthropic_api_key: str = ""
+    # Per-user analyst question limits: each Claude answer costs money.
+    analyst_questions_per_minute: int = 10
+    analyst_questions_per_hour: int = 100
     analyst_llm_enabled: bool = True
     analyst_model: str = "claude-opus-5-6"
     analyst_effort: str = "medium"  # low | medium | high
