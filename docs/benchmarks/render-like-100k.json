@@ -1,0 +1,97 @@
+{
+  "recorded_at": "2026-12-28T08:08:43+00:00",
+  "dataset": {
+    "orders": 50000,
+    "order_lines": 100028,
+    "path": "data/raw/synthetic_100k"
+  },
+  "machine": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "processor": "arm",
+    "python": "3.14.3"
+  },
+  "targets": {
+    "import_ready_s": 300,
+    "dashboard_p95_s": 2.0,
+    "forecast_s": 600,
+    "chat_p95_s": 12.0
+  },
+  "import": {
+    "upload_s": 0.25,
+    "validate_s": 1.59,
+    "commit_s": 27.32,
+    "ready_s": 29.16
+  },
+  "refresh_job": {
+    "status": "succeeded",
+    "run_s": 3.61,
+    "result": {
+      "forecast_run_id": "2af5e9c5-cb52-4b12-8a42-4dd8dd54d149",
+      "forecast_algorithm": "mean_7",
+      "anomalies_detected": 8,
+      "anomalies_backfilled": 7,
+      "data_version": 1
+    }
+  },
+  "reconciliation": {
+    "expected_from_csv": {
+      "orders": 44013,
+      "units": 219557,
+      "net_sales_minor": 18523242110
+    },
+    "api": {
+      "orders": 44013,
+      "units": 219557,
+      "net_sales_minor": 18523242110
+    },
+    "matches": true
+  },
+  "dashboard_sequential": {
+    "30d": {
+      "n": 30,
+      "p50_s": 0.0155,
+      "p95_s": 0.0171,
+      "max_s": 0.0178
+    },
+    "full": {
+      "n": 30,
+      "p50_s": 0.0618,
+      "p95_s": 0.1288,
+      "max_s": 0.1825
+    }
+  },
+  "dashboard_concurrent": {
+    "clients": 10,
+    "n": 50,
+    "p50_s": 0.9646,
+    "p95_s": 1.2859,
+    "max_s": 1.3811
+  },
+  "export": {
+    "seconds": 0.013,
+    "bytes": 25524
+  },
+  "forecast_job_s": 0.55,
+  "anomaly_job_s": 1.07,
+  "analyst": {
+    "engines": [
+      "rules"
+    ],
+    "n": 18,
+    "p50_s": 0.0139,
+    "p95_s": 0.0241,
+    "max_s": 0.0267
+  },
+  "delete_import": {
+    "seconds": 10.54,
+    "orders_after": 0
+  },
+  "meets_targets": {
+    "totals_reconcile": true,
+    "import_ready": true,
+    "dashboard_p95": true,
+    "forecast": true,
+    "chat_p95": true,
+    "delete_leaves_store_empty": true
+  }
+}
