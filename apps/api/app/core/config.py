@@ -1,12 +1,20 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# The repository's .env (README: `cp .env.example .env` at the root), then one in the current
+# directory, which wins. Real environment variables override both.
+# (Inside a Docker image the package sits higher up, with no repository around it.)
+_PARENTS = Path(__file__).resolve().parents
+_REPO_ENV = _PARENTS[4] / ".env" if len(_PARENTS) > 4 else Path(".env")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(_REPO_ENV, ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         # `KEY=` (as copied from .env.example) means "not set": use the default instead of

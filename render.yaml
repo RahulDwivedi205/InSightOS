@@ -1,0 +1,94 @@
+# Render Blueprint: API, worker, Postgres and Key Value (Redis) for InsightOS.
+# The web app (apps/web) deploys to Vercel. Step-by-step guide: docs/deployment.md
+#
+# Values marked `sync: false` are asked for when you first create the Blueprint in Render.
+
+envVarGroups:
+  - name: insightos-shared
+    envVars:
+      - key: API_ENV
+        value: production
+      # Render cannot share a disk between the API and the worker: files live in Postgres.
+      - key: STORAGE_BACKEND
+        value: database
+      - key: JOBS_INLINE
+        value: "false"
+
+services:
+  - type: web
+    name: insightos-api
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/ready
+    # Migrations, then a check that the database role cannot bypass row-level security.
+    preDeployCommand: python -m app.predeploy
+    envVars:
+      - fromGroup: insightos-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: insightos-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: insightos-redis
+          property: connectionString
+      - key: AUTH_JWT_SECRET
+        generateValue: true
+      # Only Render's proxy can reach the container, so its X-Forwarded-For is trusted.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      # Your Vercel URL, e.g. https://insightos.vercel.app (comma-separate several).
+      - key: API_CORS_ORIGINS
+        sync: false
+      # Same Vercel URL: links in emails point here.
+      - key: APP_BASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: EMAIL_BACKEND
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
+      # An address on a domain you verified in Resend, e.g. InsightOS <hello@yourdomain.com>
+      - key: EMAIL_FROM
+        sync: false
+
+  - type: worker
+    name: insightos-worker
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./worker/Dockerfile
+    dockerContext: .
+    envVars:
+      - fromGroup: insightos-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: insightos-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: insightos-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: insightos-redis
+    region: singapore
+    plan: 256mb
+    # The job queue must never drop keys to free memory.
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # private network only
+
+databases:
+  - name: insightos-db
+    region: singapore
+    plan: 0.1c-256mb
+    databaseName: insightos
+    user: insightos
+    postgresMajorVersion: "16"
+    ipAllowList: [] # private network only

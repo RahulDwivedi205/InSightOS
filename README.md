@@ -40,6 +40,18 @@ Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into ve
    npm run dev
    ```
 
+## Deploying
+
+Render (API, worker, Postgres, Redis) + Vercel (web) + Resend (email) + Claude (analyst):
+see [docs/deployment.md](docs/deployment.md). `render.yaml` is the Render Blueprint.
+
+## AI analyst
+
+With `ANTHROPIC_API_KEY` set, Claude answers analyst questions by calling the eight allowlisted
+read-only tools; every number and date in its answer is checked against the tool output, and an
+answer that fails the check twice is replaced by the rule-based engine's. Without a key, or past
+the monthly budget (`ANALYST_MONTHLY_BUDGET_USD`), the rule-based engine answers.
+
 ## Full stack in Docker
 
 ```bash
