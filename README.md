@@ -9,6 +9,8 @@ Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into ve
 - **ML**: `ml/` (Point-in-time features, seasonal baselines, XGBoost, Isolation Forest)
 - **Infra**: `infra/docker/compose.yaml` (PostgreSQL 16 + Redis 7)
 
+Diagram and request flow: [docs/architecture.md](docs/architecture.md).
+
 ## Quickstart (Local)
 
 1. Copy environment variables:
@@ -45,12 +47,17 @@ Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into ve
 Render (API, worker, Postgres, Redis) + Vercel (web) + Resend (email) + Claude (analyst):
 see [docs/deployment.md](docs/deployment.md). `render.yaml` is the Render Blueprint.
 
+Before launch, work through [docs/production-checklist.md](docs/production-checklist.md):
+backups and the restore drill ([docs/backups.md](docs/backups.md)), load benchmarks at the
+Render plan's limits ([docs/benchmarks](docs/benchmarks/README.md)) and the AI analyst
+evaluation ([docs/evals](docs/evals/README.md)).
+
 ## AI analyst
 
 With `ANTHROPIC_API_KEY` set, Claude answers analyst questions by calling the eight allowlisted
 read-only tools; every number and date in its answer is checked against the tool output, and an
 answer that fails the check twice is replaced by the rule-based engine's. Without a key, or past
-the monthly budget (`ANALYST_MONTHLY_BUDGET_USD`), the rule-based engine answers.
+the monthly budget (`ANALYST_MONTHLY_BUDGET_USD`), the rule-based engine answers. Questions are rate-limited per user (10 a minute, 100 an hour by default).
 
 ## Full stack in Docker
 

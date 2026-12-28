@@ -3,9 +3,9 @@
 | Piece | Where | Defined in |
 |---|---|---|
 | API (FastAPI) | Render web service | `render.yaml`, `apps/api/Dockerfile` |
-| Worker (imports, forecasts, anomaly scans) | Render background worker | `render.yaml`, `worker/Dockerfile` |
+| Worker (imports, forecasts, anomaly scans, daily data retention) | Render background worker | `render.yaml`, `worker/Dockerfile` |
 | PostgreSQL 16 | Render Postgres | `render.yaml` |
-| Redis (job queue, login rate limits, analyst spend) | Render Key Value | `render.yaml` |
+| Redis (job queue, rate limits, analyst spend) | Render Key Value | `render.yaml` |
 | Web app (Next.js) | Vercel | `apps/web` |
 | Email (password reset, verification) | Resend | `EMAIL_*`, `RESEND_API_KEY` |
 | AI analyst | Claude API (Anthropic) | `ANTHROPIC_API_KEY`, `ANALYST_*` |
@@ -52,7 +52,9 @@ and worker to connect as that role.
 1. In Vercel: **Add New → Project**, import the repository.
 2. Set **Root Directory** to `apps/web`. Vercel detects Next.js.
 3. Add the environment variable `NEXT_PUBLIC_API_BASE_URL` =
-   `https://<your-api>.onrender.com/api/v1`.
+   `https://<your-api>.onrender.com/api/v1`. Set it before the first build: it is compiled into
+   the app and into its Content-Security-Policy, which only lets the browser call that API
+   origin. If you change it, redeploy the web app.
 4. Deploy. If your Vercel URL differs from what you gave Render, update `API_CORS_ORIGINS` and
    `APP_BASE_URL` on the Render API service (Environment tab).
 
@@ -75,14 +77,33 @@ and worker to connect as that role.
 | `ANALYST_INPUT_USD_PER_MTOK` / `ANALYST_OUTPUT_USD_PER_MTOK` | `4` / `20` | Prices used to estimate spend (Opus 5.6). |
 | `EMAIL_BACKEND` | `console` | `resend` sends real email (set by the Blueprint). |
 | `WEB_CONCURRENCY` | `1` | Uvicorn worker processes for the API. |
+| `ANALYST_QUESTIONS_PER_MINUTE` / `ANALYST_QUESTIONS_PER_HOUR` | `10` / `100` | Per-user analyst limits; beyond them the API answers 429. |
+| `RETENTION_ENABLED` | `true` | The worker runs data retention daily (first run 10 minutes after it starts). |
+| `RETENTION_RAW_UPLOAD_DAYS` / `RETENTION_CHAT_DAYS` / `RETENTION_AUDIT_DAYS` | `30` / `90` / `180` | How long raw CSVs, analyst chats and audit events are kept. |
 
 Claude Opus 5.6 requires your Anthropic organization to allow 30-day data retention. The analyst
 sends Claude only aggregated tool results (totals, rankings, forecasts) and the merchant's
 question, never raw orders or customer details. Tell pilot merchants that Anthropic processes
 analyst questions (PRD §13).
 
-## Not covered yet
+## Data retention
 
-- Automatic deletion of old raw uploads (PRD retention proposal: 30 days).
-- A Content-Security-Policy header for the web app.
-- Backups beyond what your Render Postgres plan includes; test a restore before launch.
+The worker runs `app/retention.py` once a day (it schedules itself through RQ; no cron service
+needed). It deletes raw uploaded CSVs after 30 days and closes imports that were never
+confirmed; committed sales data stays until the merchant deletes the import or the workspace. It
+deletes analyst chats after 90 days and audit events after 180 days, and clears spent login
+tokens and expired sessions. Each expiry of an import's files is recorded in the audit log. Run
+it by hand with `python -m app.retention` (prints what it removed).
+
+Workspace deletion is immediate in the database. Render's point-in-time backups keep deleted
+data for up to 7 days and exports for 7 days, inside the PRD's 30-day deletion target.
+
+## Operations
+
+- Backups and restoring: [backups.md](backups.md); run the restore drill before launch.
+- Load benchmarks at the Render plan's limits: [benchmarks/README.md](benchmarks/README.md).
+- AI analyst evaluation: [evals/README.md](evals/README.md). Run `--engine claude` once the key
+  is set; Claude answers have not been evaluated yet.
+- Migrations run automatically in the pre-deploy step (`python -m app.predeploy`), including
+  `0009_fk_lookup_indexes`, which builds two indexes on `orders` and `order_items`; on a large
+  database expect the first deploy with it to take a little longer.
