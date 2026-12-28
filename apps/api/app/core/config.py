@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # Per-user analyst question limits: each Claude answer costs money.
     analyst_questions_per_minute: int = 10
     analyst_questions_per_hour: int = 100
+    # Retention (PRD §13 proposal; see app/retention.py). Runs daily on the worker.
+    retention_enabled: bool = True
+    retention_raw_upload_days: int = 30
+    retention_chat_days: int = 90
+    retention_audit_days: int = 180
     analyst_llm_enabled: bool = True
     analyst_model: str = "claude-opus-5-6"
     analyst_effort: str = "medium"  # low | medium | high

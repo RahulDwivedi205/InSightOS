@@ -17,6 +17,7 @@ from rq import Queue, Worker
 
 from app.core.config import get_settings
 from app.jobs.runner import handle_killed_job
+from app.retention import ensure_scheduled
 
 logging.basicConfig(
     level=logging.INFO,
@@ -28,7 +29,7 @@ logger = logging.getLogger("insightos.worker")
 def on_work_horse_killed(job, retpid, ret_val, rusage) -> None:
     """RQ forks a work horse per job. When the kernel kills it (out of memory) no exception
     handler runs inside it, so record the outcome here, in the parent process."""
-    if len(job.args) < 2:  # not an InsightOS job row: nothing to record
+    if len(job.args) < 2:  # not an InsightOS job row (e.g. the retention run): nothing to record
         logger.warning("work_horse_killed rq_job=%s func=%s", job.id, job.func_name)
         return
     try:
@@ -55,6 +56,8 @@ def main() -> int:
         name=f"insightos-{socket.gethostname()}-{os.getpid()}",
         work_horse_killed_handler=on_work_horse_killed,
     )
+    if settings.retention_enabled and ensure_scheduled(queue):
+        logger.info("retention_scheduled first_run_in=10m")
     logger.info("worker_started queue=%s", settings.job_queue_name)
     # The scheduler moves retried jobs back onto the queue after their backoff interval.
     worker.work(with_scheduler=True, logging_level="INFO")
