@@ -54,7 +54,14 @@ def make_token(user_id: str, email: str = "user@example.com") -> str:
 
 
 def settings_for_tests(**overrides) -> Settings:
-    base = {"auth_jwt_secret": TEST_JWT_SECRET, "auth_rate_limit_backend": "memory"}
+    base = {
+        "auth_jwt_secret": TEST_JWT_SECRET,
+        "auth_rate_limit_backend": "memory",
+        # Never call the real Claude API or send real email from tests.
+        "analyst_llm_enabled": False,
+        "anthropic_api_key": "",
+        "email_backend": "console",
+    }
     return Settings(**{**base, **overrides})
 
 

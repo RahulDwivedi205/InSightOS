@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import ChatMessage, ChatSession, Feedback, Store, User
-from app.services.analyst.agent import run_grounded_analyst
+from app.services.analyst.service import answer_question
 
 router = APIRouter(tags=["analyst"])
 
@@ -127,13 +128,37 @@ def post_chat_message(
     payload: MessageCreate,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
     session = db.get(ChatSession, session_id)
     if session is None:
         raise AppError(status_code=404, code="resource_not_found", message="Chat session not found.")
     verify_store_access(db, user.user_id, session.store_id, min_role="viewer")
+    if session.user_id != user.user_id:
+        raise AppError(status_code=404, code="resource_not_found", message="Chat session not found.")
     store = db.get(Store, session.store_id)
     assert store is not None
+
+    # Earlier turns of this conversation, oldest first, so follow-up questions have context.
+    earlier = (
+        db.execute(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session.id)
+            .order_by(ChatMessage.created_at.desc())
+            .limit(12)
+        )
+        .scalars()
+        .all()
+    )
+    history: list[tuple[str, str]] = []
+    pending_answer: str | None = None
+    for m in earlier:  # newest first: pair each assistant answer with the question before it
+        if m.role == "assistant":
+            pending_answer = m.content
+        elif m.role == "user" and pending_answer is not None:
+            history.append((m.content, pending_answer))
+            pending_answer = None
+    history.reverse()
 
     user_msg = ChatMessage(
         workspace_id=session.workspace_id,
@@ -146,7 +171,7 @@ def post_chat_message(
     db.add(user_msg)
     db.flush()
 
-    result = run_grounded_analyst(db, store, payload.question)
+    result = answer_question(db, store, payload.question, settings, history=history)
 
     assistant_msg = ChatMessage(
         workspace_id=session.workspace_id,
@@ -168,6 +193,8 @@ def post_chat_message(
         "limitations": result["limitations"],
         "status": result["status"],
         "trace_id": result["trace_id"],
+        "engine": result.get("engine", "rules"),
+        "model": result.get("model"),
     }
 
 

@@ -1,10 +1,11 @@
-import { API_BASE_URL, ApiError, readError } from "./api";
+import { API_BASE_URL, ApiError, apiRequest, readError } from "./api";
 import { clearSession, readRefreshToken, saveTokens, type TokenPair } from "./session";
 
 export interface AuthUser {
   id: string;
   email: string | null;
   display_name: string | null;
+  email_verified: boolean;
 }
 
 interface TokensResponse extends TokenPair {
@@ -21,6 +22,43 @@ async function post(path: string, body: unknown): Promise<Response> {
   } catch {
     throw new ApiError("Can't reach the InsightOS API. Check that it's running, then try again.", 0);
   }
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await post(path, body);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(readError(data ?? {}, res.status, false), res.status);
+  return data as T;
+}
+
+/** Emails a reset link if the address has an account (the reply is the same either way). */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await postJson("/auth/password/forgot", { email });
+}
+
+/** Sets a new password from an emailed link and signs this browser in. */
+export async function resetPassword(token: string, newPassword: string): Promise<AuthUser> {
+  const tokens = await postJson<TokensResponse>("/auth/password/reset", { token, new_password: newPassword });
+  saveTokens(tokens);
+  return tokens.user;
+}
+
+export async function verifyEmail(token: string): Promise<AuthUser> {
+  return postJson<AuthUser>("/auth/email/verify", { token });
+}
+
+export async function fetchMe(token: string, signal?: AbortSignal): Promise<AuthUser> {
+  return apiRequest<AuthUser>("/auth/me", token, { signal });
+}
+
+export async function resendVerification(token: string): Promise<void> {
+  await apiRequest("/auth/email/resend-verification", token, { method: "POST" });
+}
+
+/** The single-use token from an emailed link (it travels in the URL fragment, never to a server). */
+export function tokenFromLink(): string {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
 }
 
 /** Logs in or creates an account, then keeps the tokens in this browser. */

@@ -57,7 +57,7 @@ def _import(ctx: JobContext) -> Import:
 def handle_import_validate(ctx: JobContext) -> dict[str, Any]:
     imp = _import(ctx)
     store = _store(ctx)
-    files = staged_file_paths(imp.workspace_id, imp.store_id, imp.id)
+    files = staged_file_paths(imp.workspace_id, imp.store_id, imp.id, db=ctx.db)
     if not files:
         imp.status = "failed"
         ctx.db.commit()
@@ -89,7 +89,7 @@ def handle_import_commit(ctx: JobContext) -> dict[str, Any]:
         # e.g. deleted while the job waited in the queue: never resurrect it.
         raise JobFailed("import_not_confirmable", f"Import is '{imp.status}'; nothing to commit.")
 
-    files = staged_file_paths(imp.workspace_id, imp.store_id, imp.id)
+    files = staged_file_paths(imp.workspace_id, imp.store_id, imp.id, db=ctx.db)
     staged = validate_import_files(files, store_currency=store.currency, mapping=imp.mapping)
     if staged.errors:
         imp.status = "failed"

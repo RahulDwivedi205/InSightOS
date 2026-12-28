@@ -17,6 +17,9 @@ export interface Answer {
   limitations: string[];
   status: string;
   trace_id: string;
+  /** "claude": written by Claude and checked against the evidence; "rules": the rule-based engine. */
+  engine?: "claude" | "rules";
+  model?: string | null;
 }
 
 export interface Exchange {

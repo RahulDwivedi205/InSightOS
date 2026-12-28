@@ -28,6 +28,7 @@ from app.services.ingestion.storage import (
     ALLOWED_KINDS,
     UploadRejected,
     check_filename,
+    persist_upload,
     save_quarantine_file,
     save_quarantine_stream,
 )
@@ -169,11 +170,12 @@ async def upload_import_file(
 
     try:
         check_filename(file.filename)
-        _, sha256, size = await save_quarantine_stream(
+        path, sha256, size = await save_quarantine_stream(
             imp.workspace_id, imp.store_id, imp.id, kind, chunks()
         )
     except UploadRejected as exc:
         raise AppError(status_code=exc.status_code, code=exc.code, message=exc.message) from exc
+    persist_upload(db, imp.workspace_id, imp.store_id, imp.id, kind, path)
 
     counts = dict(imp.counts or {})
     uploaded = dict(counts.get("uploaded_files", {}))
@@ -331,7 +333,8 @@ def run_demo_import(
     db.add(imp)
     db.flush()
     for kind, content in files.items():
-        save_quarantine_file(ctx.workspace_id, store_id, imp.id, kind, content)
+        path, _ = save_quarantine_file(ctx.workspace_id, store_id, imp.id, kind, content)
+        persist_upload(db, ctx.workspace_id, store_id, imp.id, kind, path)
 
     imp = commit_staged_import(db, imp, store, staged)
     refresh = create_job(

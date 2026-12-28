@@ -13,8 +13,10 @@ import uuid
 from pathlib import Path
 
 import xgboost as xgb
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.services import filestore
 
 
 class ArtifactError(RuntimeError):
@@ -45,17 +47,23 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def save_model(model: xgb.Booster, key: str) -> str:
+def save_model(
+    model: xgb.Booster, key: str, db: Session | None = None, workspace_id: uuid.UUID | None = None
+) -> str:
     path = _path(key)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part.ubj")
     model.save_model(tmp)
     os.replace(tmp, path)
+    if db is not None and workspace_id is not None:
+        filestore.put(db, key, workspace_id, path)  # database storage: other hosts can load it
     return sha256_file(path)
 
 
-def load_model(key: str, expected_sha256: str) -> xgb.Booster:
+def load_model(key: str, expected_sha256: str, db: Session | None = None) -> xgb.Booster:
     path = _path(key)
+    if db is not None:
+        filestore.fetch(db, key, path)
     if not path.is_file():
         raise ArtifactError(f"Model artifact {key} is missing.")
     if sha256_file(path) != expected_sha256:

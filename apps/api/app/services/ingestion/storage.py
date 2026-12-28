@@ -1,8 +1,9 @@
 """Quarantine storage for uploaded CSVs, under tenant-scoped paths.
 
 Uploads are streamed to disk in chunks with the size limit enforced while reading, so an
-oversized or hostile upload never sits in memory. API and worker must share this root
-(same volume) until object storage replaces it.
+oversized or hostile upload never sits in memory. With STORAGE_BACKEND=local the API and worker
+share this root (same volume); with STORAGE_BACKEND=database each accepted file is also stored in
+Postgres and the worker fetches it from there (see app.services.filestore).
 """
 
 import hashlib
@@ -11,7 +12,10 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+
 from app.core.config import get_settings
+from app.services import filestore
 from app.services.ingestion.validator import MAX_FILE_BYTES
 
 ALLOWED_KINDS = {"orders", "order_items", "products", "refunds"}
@@ -48,7 +52,23 @@ def get_import_dir(workspace_id: UUID, store_id: UUID, import_id: UUID, create: 
     return target
 
 
-def staged_file_paths(workspace_id: UUID, store_id: UUID, import_id: UUID) -> dict[str, Path]:
+def persist_upload(
+    db: Session, workspace_id: UUID, store_id: UUID, import_id: UUID, kind: str, path: Path
+) -> None:
+    """Store an accepted upload for other hosts (database storage; no-op locally)."""
+    prefix = filestore.import_prefix(workspace_id, store_id, import_id)
+    filestore.put(db, f"{prefix}{kind}.csv", workspace_id, path)
+
+
+def staged_file_paths(
+    workspace_id: UUID, store_id: UUID, import_id: UUID, db: Session | None = None
+) -> dict[str, Path]:
+    if db is not None and filestore.enabled():
+        filestore.fetch_prefix(
+            db,
+            filestore.import_prefix(workspace_id, store_id, import_id),
+            get_import_dir(workspace_id, store_id, import_id),
+        )
     import_dir = get_import_dir(workspace_id, store_id, import_id, create=False)
     return {
         kind: import_dir / f"{kind}.csv"

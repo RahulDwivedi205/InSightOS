@@ -17,6 +17,7 @@ dependencies = [
     "redis>=5.2.0",
     "rq>=2.0",
     "httpx>=0.27.2",
+    "anthropic>=2.25,<3",
     "numpy>=1.26",
     # Same `xgboost` module either way. On Linux (Docker, CI) the CPU-only build is ~6 MB instead
     # of a 65 MB wheel plus GPU libraries.

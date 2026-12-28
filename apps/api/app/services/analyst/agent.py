@@ -31,6 +31,8 @@ INJECTION_PATTERNS = re.compile(
 )
 
 STALE_AFTER_DAYS = 2
+# Metrics the data cannot support: never inferred from revenue.
+UNSUPPORTED_METRIC_RE = re.compile(r"\b(profit|margin|margins|cogs|ebitda|gross\s+profit)\b")
 
 # Intent keyword sets, checked in this order. Explicit anomaly vocabulary wins over generic
 # movement words, so "any unusual drops?" lists alerts while "why did sales drop?" compares.
@@ -186,7 +188,7 @@ def run_grounded_analyst(
         )
 
     # 2. Unsupported metrics: never infer profit from revenue.
-    if re.search(r"\b(profit|margin|margins|cogs|ebitda|gross\s+profit)\b", q_lower):
+    if UNSUPPORTED_METRIC_RE.search(q_lower):
         return _response(
             "unavailable",
             "Profit and margin are unavailable because product cost (COGS) inputs are not present in your data.",

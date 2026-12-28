@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -41,6 +42,7 @@ class User(Base, TimestampMixin):
     email: Mapped[str | None] = mapped_column(String(320), nullable=True, unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Argon2id
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuthSession(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -60,6 +62,40 @@ class AuthSession(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     user_agent: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
     __table_args__ = (Index("ix_auth_sessions_user", "user_id"),)
+
+
+class StoredFile(Base, TimestampMixin):
+    """A stored file (uploaded CSV, model artifact) when STORAGE_BACKEND=database: Postgres is
+    the source of truth and each host's disk only a cache. Tenant-scoped under RLS."""
+
+    __tablename__ = "stored_files"
+
+    key: Mapped[str] = mapped_column(String(512), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+    __table_args__ = (Index("ix_stored_files_workspace", "workspace_id"),)
+
+
+class AuthToken(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """A single-use emailed link (password reset, email verification). Holds the SHA-256 of
+    the token, never the token itself."""
+
+    __tablename__ = "auth_tokens"
+
+    user_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("ix_auth_tokens_user_purpose", "user_id", "purpose"),)
 
 
 class Membership(Base, TimestampMixin):

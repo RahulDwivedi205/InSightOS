@@ -1,4 +1,4 @@
-"""Sign-up, log-in, token refresh, log-out and password change.
+"""Sign-up, log-in, token refresh, log-out, password change and reset, email verification.
 
 Access tokens are 15-minute JWTs sent as `Authorization: Bearer`. Refresh tokens are random
 strings stored only as SHA-256 hashes, one row per signed-in device. Each refresh revokes the
@@ -12,12 +12,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth import email_tokens
 from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.passwords import (
     MAX_LENGTH,
@@ -33,6 +34,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import AuthSession, User
+from app.services.email import password_reset_message, send_email, verification_message
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,6 +44,9 @@ ROTATION_GRACE = timedelta(seconds=30)
 LOGIN_IP_LIMIT, LOGIN_EMAIL_FAILURES, LOGIN_WINDOW = 30, 10, 15 * 60
 SIGNUP_IP_LIMIT, SIGNUP_WINDOW = 10, 60 * 60
 REFRESH_IP_LIMIT, REFRESH_WINDOW = 120, 15 * 60
+# Emailed links: per address caps mail sent to one inbox, per IP caps volume.
+EMAIL_ADDRESS_LIMIT, EMAIL_IP_LIMIT, EMAIL_WINDOW = 3, 20, 60 * 60
+RESET_IP_LIMIT, RESET_WINDOW = 30, 15 * 60
 
 BAD_CREDENTIALS = AppError(401, "invalid_credentials", "Incorrect email or password.")
 BAD_REFRESH = AppError(401, "invalid_refresh_token", "Your session has ended. Log in again.")
@@ -79,10 +84,24 @@ class PasswordChangeIn(BaseModel):
     new_password: str = Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)
 
 
+class PasswordForgotIn(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class PasswordResetIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)
+
+
+class EmailVerifyIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+
+
 class UserOut(BaseModel):
     id: str
     email: str | None
     display_name: str | None
+    email_verified: bool = False
     created_at: datetime
 
 
@@ -113,7 +132,25 @@ def _limit(settings: Settings, key: str, limit: int, window: int) -> None:
 
 
 def _user_out(user: User) -> UserOut:
-    return UserOut(id=user.id, email=user.email, display_name=user.display_name, created_at=user.created_at)
+    return UserOut(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        email_verified=user.email_verified_at is not None,
+        created_at=user.created_at,
+    )
+
+
+def _link(settings: Settings, page: str, token: str) -> str:
+    # The token rides in the URL fragment, which browsers never send to servers or in Referer.
+    return f"{settings.app_base_url.rstrip('/')}/{page}#token={token}"
+
+
+def _queue_verification(db: Session, user: User, settings: Settings, tasks: BackgroundTasks) -> None:
+    """Issue a verification link (caller commits) and send it after the response."""
+    assert user.email is not None
+    token = email_tokens.issue(db, user, email_tokens.VERIFY_EMAIL)
+    tasks.add_task(send_email, settings, verification_message(user.email, _link(settings, "verify-email", token)))
 
 
 def _start_session(
@@ -152,6 +189,7 @@ def _revoke_all(db: Session, user_id: str) -> None:
 def signup(
     payload: SignupIn,
     request: Request,
+    tasks: BackgroundTasks,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokensOut:
@@ -173,6 +211,7 @@ def signup(
         db.rollback()
         raise AppError(409, "email_taken", "An account with this email already exists. Log in instead.") from exc
     tokens, _ = _start_session(db, user, settings, request)
+    _queue_verification(db, user, settings, tasks)
     db.commit()
     return tokens
 
@@ -291,3 +330,83 @@ def change_password(
     tokens, _ = _start_session(db, row, settings, request)
     db.commit()
     return tokens
+
+
+@router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(
+    payload: PasswordForgotIn,
+    request: Request,
+    tasks: BackgroundTasks,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict:
+    """Emails a reset link if the address has an account. The reply is the same either way, so
+    it never tells a caller which addresses are registered."""
+    email = payload.email.strip().lower()
+    _limit(settings, f"forgot:ip:{_client_ip(request)}", EMAIL_IP_LIMIT, EMAIL_WINDOW)
+    limiter = get_rate_limiter(settings.auth_rate_limit_backend, settings.redis_url)
+    if limiter.hit(f"forgot:email:{email}", EMAIL_WINDOW) <= EMAIL_ADDRESS_LIMIT:
+        user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+        if user is not None and user.email:
+            token = email_tokens.issue(db, user, email_tokens.PASSWORD_RESET)
+            db.commit()
+            link = _link(settings, "reset-password", token)
+            tasks.add_task(send_email, settings, password_reset_message(user.email, link))
+    return {"status": "sent"}
+
+
+@router.post("/password/reset", response_model=TokensOut)
+def reset_password(
+    payload: PasswordResetIn,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TokensOut:
+    """Sets a new password from an emailed link, signs every device out, and signs this one in."""
+    _limit(settings, f"reset:ip:{_client_ip(request)}", RESET_IP_LIMIT, RESET_WINDOW)
+    user = email_tokens.consume(db, payload.token, email_tokens.PASSWORD_RESET)
+    if user is None:
+        raise AppError(400, "invalid_reset_link", "This reset link has expired or was already used. Ask for a new one.")
+    user.password_hash = hash_password(payload.new_password)
+    if user.email_verified_at is None:  # opening the emailed link proves the address
+        user.email_verified_at = _now()
+    user.last_login_at = _now()
+    _revoke_all(db, user.id)
+    tokens, _ = _start_session(db, user, settings, request)
+    db.commit()
+    return tokens
+
+
+@router.post("/email/verify", response_model=UserOut)
+def verify_email(
+    payload: EmailVerifyIn,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UserOut:
+    _limit(settings, f"verify:ip:{_client_ip(request)}", RESET_IP_LIMIT, RESET_WINDOW)
+    user = email_tokens.consume(db, payload.token, email_tokens.VERIFY_EMAIL)
+    if user is None:
+        raise AppError(400, "invalid_verification_link", "This link has expired or was already used. Send a new one from the app.")
+    if user.email_verified_at is None:
+        user.email_verified_at = _now()
+    db.commit()
+    return _user_out(user)
+
+
+@router.post("/email/resend-verification", status_code=status.HTTP_202_ACCEPTED)
+def resend_verification(
+    tasks: BackgroundTasks,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict:
+    row = db.get(User, user.user_id)
+    if row is None or not row.email:
+        raise AppError(400, "no_email", "This account has no email address.")
+    if row.email_verified_at is not None:
+        return {"status": "already_verified"}
+    _limit(settings, f"verify:user:{row.id}", EMAIL_ADDRESS_LIMIT, EMAIL_WINDOW)
+    _queue_verification(db, row, settings, tasks)
+    db.commit()
+    return {"status": "sent"}

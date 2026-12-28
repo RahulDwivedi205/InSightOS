@@ -3,6 +3,7 @@ from app.models.core import (
     Anomaly,
     AuditEvent,
     AuthSession,
+    AuthToken,
     ChatMessage,
     ChatSession,
     Customer,
@@ -19,6 +20,7 @@ from app.models.core import (
     Product,
     Refund,
     Store,
+    StoredFile,
     User,
     Workspace,
 )
@@ -27,6 +29,7 @@ __all__ = [
     "Anomaly",
     "AuditEvent",
     "AuthSession",
+    "AuthToken",
     "Base",
     "ChatMessage",
     "ChatSession",
@@ -44,6 +47,7 @@ __all__ = [
     "Product",
     "Refund",
     "Store",
+    "StoredFile",
     "User",
     "Workspace",
 ]

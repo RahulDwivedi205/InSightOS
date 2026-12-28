@@ -28,6 +28,14 @@ def create_app() -> FastAPI:
         raise RuntimeError("JOBS_INLINE must be false in production: jobs belong on the worker.")
     if settings.api_env == "production" and len(settings.auth_jwt_secret.encode()) < MIN_SECRET_BYTES:
         raise RuntimeError(f"AUTH_JWT_SECRET must be set to at least {MIN_SECRET_BYTES} random bytes in production.")
+    if settings.email_backend == "resend" and not settings.resend_api_key:
+        raise RuntimeError("EMAIL_BACKEND=resend needs RESEND_API_KEY.")
+    if settings.email_backend not in ("console", "resend"):
+        raise RuntimeError("EMAIL_BACKEND must be 'console' or 'resend'.")
+    if settings.storage_backend not in ("local", "database"):
+        raise RuntimeError("STORAGE_BACKEND must be 'local' or 'database'.")
+    if settings.api_env == "production" and settings.email_backend != "resend":
+        logger.warning("EMAIL_BACKEND is not 'resend': password reset and verification emails are not sent.")
     app = FastAPI(
         title="InsightOS API",
         version="0.2.0",
