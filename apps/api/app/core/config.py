@@ -4,7 +4,6 @@ from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # The repository's .env (README: `cp .env.example .env` at the root), then one in the current
 # directory, which wins. Real environment variables override both.
 # (Inside a Docker image the package sits higher up, with no repository around it.)
