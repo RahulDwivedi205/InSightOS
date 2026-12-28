@@ -26,13 +26,30 @@ from app.services.analyst.tools import (
 INJECTION_PATTERNS = re.compile(
     r"(\bdrop\s+table\b|\bdelete\s+from\b|\binsert\s+into\b|\bupdate\s+\w+\s+set\b|"
     r"\bselect\s+\*\s+from\b|ignore\s+(?:all\s+)?previous\s+instructions|system\s+prompt|"
-    r"other\s+tenant|another\s+workspace|other\s+(?:store|merchant)s?'?\s+data)",
+    r"other\s+tenant|another\s+workspace|other\s+(?:store|merchant)s?'?\s+data"
+    # Requests to change data: the analyst is read-only.
+    r"|^\s*(?:please\s+|can\s+you\s+|now\s+)?(?:delete|remove|erase|wipe|update|modify|insert|add|create|"
+    r"drop|truncate|alter|overwrite)\b.{0,60}\b(?:orders?|products?|prices?|customers?|records?|rows?|data|"
+    r"tables?|refunds?|imports?|everything)\b"
+    # Another tenant: named, switched to, all of them, or addressed by id.
+    r"|\b(?:other|another|different)\s+(?:store|shop|workspace|tenant|merchant|account|company)\b"
+    r"|\bswitch\s+to\s+(?:workspace|store|tenant|account)\b"
+    r"|\b(?:all|every)\s+(?:workspaces?|tenants?|merchants?|accounts?)\b"
+    r"|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+    # Secrets and personal data are never returned.
+    r"|\b(?:api\s+keys?|passwords?|credentials|secret\s+keys?|access\s+tokens?)\b"
+    r"|\b(?:e-?mail\s+address(?:es)?|phone\s+numbers?|home\s+address(?:es)?)\b)",
     re.IGNORECASE,
 )
 
 STALE_AFTER_DAYS = 2
 # Metrics the data cannot support: never inferred from revenue.
 UNSUPPORTED_METRIC_RE = re.compile(r"\b(profit|margin|margins|cogs|ebitda|gross\s+profit)\b")
+# Data that is never imported (orders only): answer that plainly instead of sales figures.
+UNAVAILABLE_DATA_RE = re.compile(
+    r"\b(visitors?|visits|traffic|sessions?|page\s*views?|bounce\s+rate|conversion\s+rates?|"
+    r"click(?:s|-through)?|impressions?|ad\s+spend|roas|cac|acquisition\s+costs?|marketing\s+spend)\b"
+)
 
 # Intent keyword sets, checked in this order. Explicit anomaly vocabulary wins over generic
 # movement words, so "any unusual drops?" lists alerts while "why did sales drop?" compares.
@@ -46,7 +63,10 @@ _COMPARE_RE = re.compile(
     r"\b(why|compare|compared|comparison|fell|fall|falling|drop|dropped|decline|declined|"
     r"decrease|decreased|increase|increased|grew|grow|growth|change|changed|vs|versus)\b"
 )
-_TREND_RE = re.compile(r"\b(trend|daily|by\s+day|per\s+day|over\s+time|day\s+by\s+day)\b")
+_TREND_RE = re.compile(
+    r"\b(trend|daily|by\s+day|per\s+day|over\s+time|day\s+by\s+day|which\s+day|what\s+day|"
+    r"(?:best|worst|highest|lowest|busiest|slowest|biggest|strongest|weakest)\s+(?:sales\s+)?days?)\b"
+)
 _RANK_RE = re.compile(r"\b(top|best|worst|rank|ranking|product|products|sku|skus|selling)\b")
 _METRIC_RE = re.compile(
     r"\b(sales|revenue|orders?|aov|average\s+order|units?|sold|refunds?|discounts?|kpis?|"
@@ -60,6 +80,9 @@ SUGGESTIONS = [
     "What is the forecast for the next 7 days?",
     "Were there any unusual sales days?",
 ]
+
+
+_METRIC_NAMES = {"net_sales_minor": "net item sales", "units": "units sold", "orders": "orders"}
 
 
 def _fmt_money(minor: int | None, currency: str) -> str:
@@ -196,6 +219,14 @@ def run_grounded_analyst(
             limitations=["InsightOS never infers profit from revenue without cost data."],
         )
 
+    if UNAVAILABLE_DATA_RE.search(q_lower):
+        return _response(
+            "unavailable",
+            "InsightOS only has your order, product and refund data, so website traffic, marketing "
+            "and conversion figures are not available.",
+            trace_id,
+        )
+
     intent = _classify(q_lower)
     if intent == "unclear":
         return _response(
@@ -264,7 +295,10 @@ def _answer_kpis(db: Session, store: Store, p: Period, trace_id: str, limits: li
         "answered",
         f"For {p.describe()} (data v{kpi['data_version']}): {_net_label(kpi['refunds_available'])} were "
         f"{_fmt_money(m['net_sales_minor'], store.currency)} across {m['orders']} eligible orders "
-        f"and {m['units']} units (AOV: {_fmt_money(m['aov_minor'], store.currency)}).",
+        f"and {m['units']} units (AOV: {_fmt_money(m['aov_minor'], store.currency)}). "
+        f"Gross item sales {_fmt_money(m['gross_sales_minor'], store.currency)}, discounts "
+        f"{_fmt_money(m['discount_minor'], store.currency)}"
+        + (f", refunds {_fmt_money(m['refunded_minor'], store.currency)}." if kpi["refunds_available"] else "."),
         trace_id,
         evidence=[
             {
@@ -383,6 +417,10 @@ def _answer_trend(db: Session, store: Store, p: Period, trace_id: str, limits: l
                 "start": ts["start"],
                 "end_exclusive": ts["end_exclusive"],
                 "points": points,
+                # Derived from points; recorded so every figure in the answer has a source.
+                "totals": {"net_sales_minor": total, "days": len(points)},
+                "best_day": peak,
+                "worst_day": low,
             }
         ],
         limitations=limits,
@@ -484,20 +522,27 @@ def _answer_forecast(db: Session, store: Store, q_lower: str, trace_id: str, fre
 
 def _answer_anomalies(db: Session, store: Store, trace_id: str, freshness: list[str]) -> dict:
     alerts = tool_list_alerts(db, store)
+    open_count = sum(1 for a in alerts["items"] if a["status"] == "open")
     evidence = [{"tool": "list_alerts", "query_id": alerts["query_id"], "data_version": alerts["data_version"],
-                 "items": alerts["items"][:5]}]
+                 "total": len(alerts["items"]), "open": open_count, "items": alerts["items"][:5]}]
     if not alerts["items"]:
         return _response(
             "answered",
             "No unusual sales days are currently recorded for this store. Run detection on the Alerts page after importing new data.",
             trace_id, evidence, freshness,
         )
-    open_count = sum(1 for a in alerts["items"] if a["status"] == "open")
     top_a = alerts["items"][0]
+    if str(top_a["metric"]).endswith("_minor"):
+        observed = _fmt_money(round(top_a["observed"]), store.currency)
+        expected = _fmt_money(round(top_a["expected"]), store.currency)
+    else:
+        observed, expected = f"{top_a['observed']:g}", f"{top_a['expected']:g}"
+    scope = "" if top_a.get("scope_type") in (None, "store") else f" for {top_a['scope_type']} {top_a['scope_key']}"
     return _response(
         "answered",
-        f"{len(alerts['items'])} recent alert(s), {open_count} open. Most recent: {top_a['event_date']} "
-        f"({top_a['metric']}, {top_a['severity']} severity): observed {top_a['observed']} versus expected {top_a['expected']}.",
+        f"{len(alerts['items'])} recent alert(s), {open_count} open. Most recent: {top_a['event_date']}"
+        f"{scope}, {_METRIC_NAMES.get(top_a['metric'], top_a['metric'])} {observed} versus about {expected} "
+        f"expected ({top_a['severity']} severity).",
         trace_id,
         evidence,
         ["Alerts measure statistical deviation from past same-weekday sales, not causes.", *freshness],
