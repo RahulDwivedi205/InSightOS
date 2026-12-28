@@ -9,7 +9,7 @@ from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
 from app.core.errors import AppError
 from app.db.session import get_db
-from app.jobs.service import serialize_job
+from app.jobs.service import fail_if_stalled, serialize_job
 from app.models import Job
 
 router = APIRouter(tags=["jobs"])
@@ -25,6 +25,10 @@ def get_job(
     if job is None:
         raise AppError(status_code=404, code="resource_not_found", message="Job not found.")
     verify_store_access(db, user.user_id, job.store_id, min_role="viewer")
+    if fail_if_stalled(db, job):
+        # The worker died or lost the message: tell the person now rather than leave the
+        # page polling a job that will never finish.
+        db.commit()
     return serialize_job(job)
 
 

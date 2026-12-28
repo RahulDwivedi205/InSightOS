@@ -138,3 +138,36 @@ def _finish_failed(db: Session, job: Job, code: str, message: str) -> None:
     job.finished_at = _now()
     db.commit()
     logger.warning("job_failed job_id=%s type=%s code=%s", job.id, job.type, code)
+
+
+KILLED_MESSAGE = (
+    "Processing stopped unexpectedly, which usually means the server ran out of memory. "
+    "Nothing was saved. Try again, or split the file into smaller ones."
+)
+
+
+def handle_killed_job(
+    job_id: str,
+    workspace_id: str,
+    session_factory: Callable[[], Session] | sessionmaker | None = None,
+) -> None:
+    """The worker process running a job was killed (out of memory, SIGKILL) so no except
+    block ran. Its transaction never committed, so nothing it wrote is visible. RQ retries
+    it while attempts remain; otherwise record the failure now, instead of leaving the job
+    'processing' until the stall timeout, and run the type's final-failure cleanup."""
+    factory = session_factory or SessionLocal
+    with factory() as db:
+        job = _load_job(db, job_id, workspace_id)
+        if job is None or job.status in TERMINAL_STATUSES:
+            return
+        if job.attempts < job.max_attempts:
+            job.status = "queued"
+            job.error_code = "retrying"
+            job.error_message = f"Attempt {job.attempts} stopped unexpectedly; retrying."
+            db.commit()
+            logger.warning("job_killed_retrying job_id=%s type=%s attempt=%s", job.id, job.type, job.attempts)
+            return
+        handler = HANDLERS.get(job.type)
+        if handler is not None and handler.on_final_failure:
+            handler.on_final_failure(JobContext(db, job, lambda _t, _p: None))
+        _finish_failed(db, job, "worker_terminated", KILLED_MESSAGE)

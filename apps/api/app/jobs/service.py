@@ -89,16 +89,23 @@ def find_active_job(
     for job in rows:
         if not all((job.payload or {}).get(k) == v for k, v in payload_match.items()):
             continue
-        if is_stalled(job):
-            logger.warning("job_stalled job_id=%s type=%s status=%s", job.id, job.type, job.status)
-            job.status = "failed"
-            job.error_code = "stalled"
-            job.error_message = "Processing did not finish in time. Request it again."
-            job.finished_at = datetime.now(UTC)
-            db.flush()
+        if fail_if_stalled(db, job):
             continue
         return job
     return None
+
+
+def fail_if_stalled(db: Session, job: Job) -> bool:
+    """Mark a job nobody will finish as failed. Returns True if it was stalled."""
+    if not is_stalled(job):
+        return False
+    logger.warning("job_stalled job_id=%s type=%s status=%s", job.id, job.type, job.status)
+    job.status = "failed"
+    job.error_code = "stalled"
+    job.error_message = "Processing did not finish in time. Request it again."
+    job.finished_at = datetime.now(UTC)
+    db.flush()
+    return True
 
 
 def recover_import_state(db: Session, imp: Import) -> None:
