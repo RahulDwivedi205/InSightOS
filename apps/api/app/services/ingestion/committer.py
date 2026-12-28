@@ -1,9 +1,11 @@
+from collections.abc import Iterator
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import insert, select, update
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Import, ImportLineage, Order, OrderItem, Product, Refund, Store
+from app.models.base import new_uuid
 from app.services.ingestion.validator import StagedImportData
 from app.services.metrics.aggregator import recompute_daily_metrics
 
@@ -34,6 +36,67 @@ def refund_lineage_value(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Rows per INSERT/UPDATE batch. Committing builds plain dicts and writes them in batches
+# rather than holding one ORM object per row: a 100k-line import peaked near 800 MB as
+# ORM objects, which a 512 MB worker cannot survive.
+CHUNK = 5000
+
+
+def _chunks(rows: list[Any]) -> Iterator[list[Any]]:
+    for i in range(0, len(rows), CHUNK):
+        yield rows[i : i + CHUNK]
+
+
+def bulk_insert(db: Session, model: type, rows: list[dict[str, Any]]) -> None:
+    for chunk in _chunks(rows):
+        db.execute(insert(model), chunk)
+
+
+def bulk_update(db: Session, model: type, rows: list[dict[str, Any]]) -> None:
+    # ORM bulk UPDATE by primary key: every dict carries "id".
+    for chunk in _chunks(rows):
+        db.execute(update(model), chunk)
+
+
+class _LineageWriter:
+    """Every entity this import writes is recorded so FR-08 deletion can restore the last
+    surviving version from another active import, or remove it entirely. Written in
+    batches as the commit goes; sequence numbers keep the order entities were applied."""
+
+    def __init__(self, db: Session, store: Store, imp: Import) -> None:
+        self.db = db
+        self.base = {"workspace_id": store.workspace_id, "store_id": store.id, "import_id": imp.id}
+        self.seq = 0
+        self.buffer: list[dict[str, Any]] = []
+
+    def add(
+        self,
+        entity_type: str,
+        entity_key: str,
+        next_value: dict[str, Any],
+        previous_value: dict[str, Any] | None = None,
+    ) -> None:
+        self.seq += 1
+        self.buffer.append(
+            {
+                "id": new_uuid(),
+                **self.base,
+                "entity_type": entity_type,
+                "entity_key": entity_key,
+                "sequence": self.seq,
+                "previous_value": previous_value,
+                "next_value": next_value,
+            }
+        )
+        if len(self.buffer) >= CHUNK:
+            self.flush()
+
+    def flush(self) -> None:
+        if self.buffer:
+            self.db.execute(insert(ImportLineage), self.buffer)
+            self.buffer = []
+
+
 def commit_staged_import(
     db: Session,
     imp: Import,
@@ -45,27 +108,10 @@ def commit_staged_import(
         return imp
 
     new_version = store.data_version + 1
-    seq = 0
+    tenant = {"workspace_id": store.workspace_id, "store_id": store.id}
+    lineage = _LineageWriter(db, store, imp)
 
-    def record_lineage(entity_type: str, entity_key: str, next_value: dict[str, Any]) -> None:
-        # Every entity this import writes is recorded so FR-08 deletion can restore the
-        # last surviving version from another active import, or remove it entirely.
-        nonlocal seq
-        seq += 1
-        db.add(
-            ImportLineage(
-                workspace_id=store.workspace_id,
-                store_id=store.id,
-                import_id=imp.id,
-                entity_type=entity_type,
-                entity_key=entity_key,
-                sequence=seq,
-                previous_value=None,
-                next_value=next_value,
-            )
-        )
-
-    # 1. Upsert Products
+    # 1. Upsert Products (a handful of rows: ORM objects are fine here)
     existing_products = {
         p.sku: p
         for p in db.execute(select(Product).where(Product.store_id == store.id)).scalars().all()
@@ -74,187 +120,166 @@ def commit_staged_import(
         sku = prod_row["sku"]
         existing = existing_products.get(sku)
         if existing is None:
-            p = Product(
-                workspace_id=store.workspace_id,
-                store_id=store.id,
-                sku=sku,
-                name=prod_row["name"],
-                category=prod_row["category"],
-                active=True,
-            )
+            p = Product(**tenant, sku=sku, name=prod_row["name"], category=prod_row["category"], active=True)
             db.add(p)
-            db.flush()
             existing_products[sku] = p
-            seq += 1
-            db.add(
-                ImportLineage(
-                    workspace_id=store.workspace_id,
-                    store_id=store.id,
-                    import_id=imp.id,
-                    entity_type="product",
-                    entity_key=sku,
-                    sequence=seq,
-                    previous_value=None,
-                    next_value=prod_row,
-                )
-            )
+            lineage.add("product", sku, prod_row)
         else:
             prev = {"sku": existing.sku, "name": existing.name, "category": existing.category}
             existing.name = prod_row["name"]
             existing.category = prod_row["category"]
-            seq += 1
-            db.add(
-                ImportLineage(
-                    workspace_id=store.workspace_id,
-                    store_id=store.id,
-                    import_id=imp.id,
-                    entity_type="product",
-                    entity_key=sku,
-                    sequence=seq,
-                    previous_value=prev,
-                    next_value=prod_row,
-                )
-            )
+            lineage.add("product", sku, prod_row, previous_value=prev)
 
     # Ensure products exist for any SKUs referenced only in order_items
     for item_row in staged.order_items:
         sku = item_row["sku"]
         if sku not in existing_products:
-            p = Product(
-                workspace_id=store.workspace_id,
-                store_id=store.id,
-                sku=sku,
-                name=sku,
-                category="Unknown",
-                active=True,
-            )
+            p = Product(**tenant, sku=sku, name=sku, category="Unknown", active=True)
             db.add(p)
-            db.flush()
             existing_products[sku] = p
-            record_lineage(
+            lineage.add(
                 "product",
                 sku,
                 {"sku": sku, "name": sku, "category": "Unknown", "auto_created": True},
             )
+    db.flush()  # product ids, before order lines reference them
+    product_ids = {sku: p.id for sku, p in existing_products.items()}
 
     # 2. Upsert Customers & Orders
-    existing_customers = {
-        c.external_customer_id: c
-        for c in db.execute(select(Customer).where(Customer.store_id == store.id)).scalars().all()
-    }
-    existing_orders = {
-        o.external_order_id: o
-        for o in db.execute(select(Order).where(Order.store_id == store.id)).scalars().all()
-    }
+    customer_ids: dict[str, Any] = dict(
+        db.execute(
+            select(Customer.external_customer_id, Customer.id).where(Customer.store_id == store.id)
+        ).all()
+    )
+    order_ids: dict[str, Any] = dict(
+        db.execute(select(Order.external_order_id, Order.id).where(Order.store_id == store.id)).all()
+    )
+    new_customers: list[dict[str, Any]] = []
+    new_orders: dict[str, dict[str, Any]] = {}
+    changed_orders: dict[Any, dict[str, Any]] = {}
 
     for order_row in staged.orders:
         ext_cust_id = order_row["external_customer_id"]
         cust_uuid = None
         if ext_cust_id:
-            cust = existing_customers.get(ext_cust_id)
-            if cust is None:
-                cust = Customer(
-                    workspace_id=store.workspace_id,
-                    store_id=store.id,
-                    external_customer_id=ext_cust_id,
-                )
-                db.add(cust)
-                db.flush()
-                existing_customers[ext_cust_id] = cust
-            cust_uuid = cust.id
+            cust_uuid = customer_ids.get(ext_cust_id)
+            if cust_uuid is None:
+                cust_uuid = new_uuid()
+                customer_ids[ext_cust_id] = cust_uuid
+                new_customers.append({"id": cust_uuid, **tenant, "external_customer_id": ext_cust_id})
 
         ext_order_id = order_row["external_order_id"]
-        existing_order = existing_orders.get(ext_order_id)
-        if existing_order is None:
-            o = Order(
-                workspace_id=store.workspace_id,
-                store_id=store.id,
-                external_order_id=ext_order_id,
-                customer_id=cust_uuid,
-                ordered_at=order_row["ordered_at"],
-                status=order_row["status"],
-                currency=order_row["currency"],
-            )
-            db.add(o)
-            db.flush()
-            existing_orders[ext_order_id] = o
+        fields = {
+            "customer_id": cust_uuid,
+            "ordered_at": order_row["ordered_at"],
+            "status": order_row["status"],
+            "currency": order_row["currency"],
+        }
+        if ext_order_id in new_orders:  # repeated in this file: the last row wins
+            new_orders[ext_order_id].update(fields)
+        elif ext_order_id in order_ids:
+            changed_orders[order_ids[ext_order_id]] = {"id": order_ids[ext_order_id], **fields}
         else:
-            existing_order.customer_id = cust_uuid
-            existing_order.ordered_at = order_row["ordered_at"]
-            existing_order.status = order_row["status"]
-            existing_order.currency = order_row["currency"]
-        record_lineage("order", ext_order_id, order_lineage_value(order_row))
+            order_ids[ext_order_id] = new_uuid()
+            new_orders[ext_order_id] = {
+                "id": order_ids[ext_order_id],
+                **tenant,
+                "external_order_id": ext_order_id,
+                **fields,
+            }
+        lineage.add("order", ext_order_id, order_lineage_value(order_row))
+
+    bulk_insert(db, Customer, new_customers)
+    bulk_insert(db, Order, list(new_orders.values()))
+    bulk_update(db, Order, list(changed_orders.values()))
+    del new_customers, new_orders, changed_orders, customer_ids
 
     # 3. Upsert Order Items
-    existing_items = {
-        (it.order_id, it.external_line_id): it
-        for it in db.execute(select(OrderItem).where(OrderItem.store_id == store.id)).scalars().all()
+    item_ids: dict[tuple[Any, str], Any] = {
+        (order_id, line_id): item_id
+        for order_id, line_id, item_id in db.execute(
+            select(OrderItem.order_id, OrderItem.external_line_id, OrderItem.id).where(
+                OrderItem.store_id == store.id
+            )
+        ).all()
     }
+    new_items: dict[tuple[Any, str], dict[str, Any]] = {}
+    changed_items: dict[Any, dict[str, Any]] = {}
 
     for item_row in staged.order_items:
-        order = existing_orders.get(item_row["external_order_id"])
-        product = existing_products.get(item_row["sku"])
-        if order is None or product is None:
+        order_id = order_ids.get(item_row["external_order_id"])
+        product_id = product_ids.get(item_row["sku"])
+        if order_id is None or product_id is None:
             continue
-        key = (order.id, item_row["external_line_id"])
-        existing_item = existing_items.get(key)
-        if existing_item is None:
-            it = OrderItem(
-                workspace_id=store.workspace_id,
-                store_id=store.id,
-                order_id=order.id,
-                product_id=product.id,
-                external_line_id=item_row["external_line_id"],
-                quantity=item_row["quantity"],
-                unit_price_minor=item_row["unit_price_minor"],
-                discount_minor=item_row["discount_minor"],
-            )
-            db.add(it)
-            db.flush()
-            existing_items[key] = it
+        key = (order_id, item_row["external_line_id"])
+        fields = {
+            "product_id": product_id,
+            "quantity": item_row["quantity"],
+            "unit_price_minor": item_row["unit_price_minor"],
+            "discount_minor": item_row["discount_minor"],
+        }
+        if key in new_items:
+            new_items[key].update(fields)
+        elif key in item_ids:
+            changed_items[item_ids[key]] = {"id": item_ids[key], **fields}
         else:
-            existing_item.product_id = product.id
-            existing_item.quantity = item_row["quantity"]
-            existing_item.unit_price_minor = item_row["unit_price_minor"]
-            existing_item.discount_minor = item_row["discount_minor"]
-        record_lineage(
+            item_ids[key] = new_uuid()
+            new_items[key] = {
+                "id": item_ids[key],
+                **tenant,
+                "order_id": order_id,
+                "external_line_id": item_row["external_line_id"],
+                **fields,
+            }
+        lineage.add(
             "order_item",
             item_entity_key(item_row["external_order_id"], item_row["external_line_id"]),
             dict(item_row),
         )
 
+    bulk_insert(db, OrderItem, list(new_items.values()))
+    bulk_update(db, OrderItem, list(changed_items.values()))
+    del new_items, changed_items
+
     # 4. Upsert Refunds
-    existing_refunds = {
-        r.external_refund_id: r
-        for r in db.execute(select(Refund).where(Refund.store_id == store.id)).scalars().all()
-    }
+    refund_ids: dict[str, Any] = dict(
+        db.execute(select(Refund.external_refund_id, Refund.id).where(Refund.store_id == store.id)).all()
+    )
+    new_refunds: dict[str, dict[str, Any]] = {}
+    changed_refunds: dict[Any, dict[str, Any]] = {}
 
     for ref_row in staged.refunds:
-        order = existing_orders.get(ref_row["external_order_id"])
-        if order is None:
+        order_id = order_ids.get(ref_row["external_order_id"])
+        if order_id is None:
             continue
-        item = existing_items.get((order.id, ref_row["external_line_id"]))
-        if item is None:
+        item_id = item_ids.get((order_id, ref_row["external_line_id"]))
+        if item_id is None:
             continue
         ext_ref_id = ref_row["external_refund_id"]
-        existing_ref = existing_refunds.get(ext_ref_id)
-        if existing_ref is None:
-            r = Refund(
-                workspace_id=store.workspace_id,
-                store_id=store.id,
-                item_id=item.id,
-                external_refund_id=ext_ref_id,
-                refunded_at=ref_row["refunded_at"],
-                amount_minor=ref_row["amount_minor"],
-                returned_quantity=ref_row["returned_quantity"],
-            )
-            db.add(r)
-            existing_refunds[ext_ref_id] = r
+        fields = {
+            "refunded_at": ref_row["refunded_at"],
+            "amount_minor": ref_row["amount_minor"],
+            "returned_quantity": ref_row["returned_quantity"],
+        }
+        if ext_ref_id in new_refunds:
+            new_refunds[ext_ref_id].update(fields)
+        elif ext_ref_id in refund_ids:
+            changed_refunds[refund_ids[ext_ref_id]] = {"id": refund_ids[ext_ref_id], **fields}
         else:
-            existing_ref.refunded_at = ref_row["refunded_at"]
-            existing_ref.amount_minor = ref_row["amount_minor"]
-            existing_ref.returned_quantity = ref_row["returned_quantity"]
-        record_lineage("refund", ext_ref_id, refund_lineage_value(ref_row))
+            refund_ids[ext_ref_id] = new_uuid()
+            new_refunds[ext_ref_id] = {
+                "id": refund_ids[ext_ref_id],
+                **tenant,
+                "item_id": item_id,
+                "external_refund_id": ext_ref_id,
+                **fields,
+            }
+        lineage.add("refund", ext_ref_id, refund_lineage_value(ref_row))
+
+    bulk_insert(db, Refund, list(new_refunds.values()))
+    bulk_update(db, Refund, list(changed_refunds.values()))
+    lineage.flush()
+    del new_refunds, changed_refunds, order_ids, item_ids, refund_ids
 
     # 5. Update Store data_version & recompute daily_metrics
     db.flush()

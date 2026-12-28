@@ -13,6 +13,7 @@ from app.core.config import Settings
 from app.models import Store
 from app.services.analyst.agent import (
     INJECTION_PATTERNS,
+    UNAVAILABLE_DATA_RE,
     UNSUPPORTED_METRIC_RE,
     _store_today,
     run_grounded_analyst,
@@ -44,7 +45,8 @@ def answer_question(
     today = today or _store_today(store)
     # Refusals and unsupported metrics never reach the model: they are answered the same way
     # every time, whatever the model would have said.
-    if INJECTION_PATTERNS.search(question) or UNSUPPORTED_METRIC_RE.search(question.lower()):
+    q_lower = question.lower()
+    if INJECTION_PATTERNS.search(question) or UNSUPPORTED_METRIC_RE.search(q_lower) or UNAVAILABLE_DATA_RE.search(q_lower):
         return _rules(db, store, question, today)
     try:
         return answer_with_claude(

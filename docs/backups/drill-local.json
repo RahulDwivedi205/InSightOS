@@ -1,0 +1,45 @@
+{
+  "started_at": "2026-12-28T08:05:57+00:00",
+  "checks": {
+    "restore_completed": {
+      "ok": true,
+      "detail": []
+    },
+    "schema_at_alembic_head": {
+      "ok": true,
+      "head": "0009_fk_lookup_indexes",
+      "restored_at": "0009_fk_lookup_indexes",
+      "models_match": true,
+      "detail": [
+        "No new upgrade operations detected."
+      ]
+    },
+    "row_counts_match": {
+      "ok": true,
+      "tables": 24,
+      "rows": 146963,
+      "mismatched": {}
+    },
+    "rls_enabled_and_forced": {
+      "ok": true,
+      "tenant_tables": 18,
+      "not_forced": [],
+      "policy_differences": []
+    },
+    "tenant_isolation": {
+      "ok": true,
+      "orders_total": 32848,
+      "unbound_visible": 0,
+      "one_workspace_visible": 16420,
+      "one_workspace_expected": 16420
+    }
+  },
+  "source_role_bypasses_rls": true,
+  "target": "postgresql+psycopg://insightos:***@localhost:5432/insightos_drill_20261228080557",
+  "dump_seconds": 0.44,
+  "dump_bytes": 5733616,
+  "restore_seconds": 1.28,
+  "scratch_database": "insightos_drill_20261228080557 (dropped)",
+  "total_seconds": 3.18,
+  "passed": true
+}

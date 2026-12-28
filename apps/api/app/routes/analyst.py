@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import AuthenticatedUser, get_current_user
+from app.auth.ratelimit import get_rate_limiter
 from app.auth.tenant import verify_store_access
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -122,6 +123,18 @@ def list_chat_messages(
     }
 
 
+def _limit_questions(settings: Settings, user_id: str) -> None:
+    """Per-user caps so one account (or a stolen token) cannot spend the month's LLM budget."""
+    limiter = get_rate_limiter(settings.auth_rate_limit_backend, settings.redis_url)
+    for window, limit in ((60, settings.analyst_questions_per_minute), (3600, settings.analyst_questions_per_hour)):
+        if limiter.hit(f"analyst:{user_id}:{window}", window) > limit:
+            raise AppError(
+                status_code=429,
+                code="rate_limited",
+                message="You're asking questions faster than InsightOS allows. Wait a minute and try again.",
+            )
+
+
 @router.post("/chat/sessions/{session_id}/messages")
 def post_chat_message(
     session_id: UUID,
@@ -136,6 +149,7 @@ def post_chat_message(
     verify_store_access(db, user.user_id, session.store_id, min_role="viewer")
     if session.user_id != user.user_id:
         raise AppError(status_code=404, code="resource_not_found", message="Chat session not found.")
+    _limit_questions(settings, user.user_id)
     store = db.get(Store, session.store_id)
     assert store is not None
 

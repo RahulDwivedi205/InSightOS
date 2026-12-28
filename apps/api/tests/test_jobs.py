@@ -321,3 +321,66 @@ def test_idempotency_key_same_body_replays_different_body_conflicts(client):
         headers=h,
     )
     assert other.status_code == 409
+
+
+def _job_row(sf, store_id: str, **fields) -> tuple[str, str]:
+    from app.models import Store
+
+    with sf() as db:
+        store = db.get(Store, UUID(store_id))
+        job = Job(workspace_id=store.workspace_id, store_id=store.id, idempotency_key=str(uuid.uuid4()), **fields)
+        db.add(job)
+        db.commit()
+        return str(job.id), str(store.workspace_id)
+
+
+def test_killed_worker_on_last_attempt_fails_job_and_frees_import(client):
+    from app.models import Import
+
+    c, sf = client
+    store_id = _store(c)
+    imp = _uploaded_import(c, store_id)
+    assert c.post(f"/api/v1/imports/{imp}/validate", headers=HEADERS).status_code == 202
+    with sf() as db:
+        db.get(Import, UUID(imp)).status = "processing"
+        db.commit()
+    job_id, ws = _job_row(
+        sf, store_id, type="import.commit", status="processing", attempts=3, max_attempts=3,
+        payload={"import_id": imp},
+    )
+
+    runner.handle_killed_job(job_id, ws, session_factory=sf)
+
+    job = c.get(f"/api/v1/jobs/{job_id}", headers=HEADERS).json()
+    assert (job["status"], job["error_code"]) == ("failed", "worker_terminated")
+    assert "memory" in job["error_message"]
+    # The import can be confirmed again: nothing was committed.
+    assert c.get(f"/api/v1/imports/{imp}", headers=HEADERS).json()["status"] == "awaiting_confirmation"
+
+
+def test_killed_worker_with_attempts_left_is_requeued(client):
+    c, sf = client
+    store_id = _store(c)
+    job_id, ws = _job_row(sf, store_id, type="anomaly.detect", status="processing", attempts=1, max_attempts=3, payload={})
+
+    runner.handle_killed_job(job_id, ws, session_factory=sf)
+    job = c.get(f"/api/v1/jobs/{job_id}", headers=HEADERS).json()
+    assert (job["status"], job["error_code"]) == ("queued", "retrying")
+
+    # A forged workspace resolves to nothing and changes nothing.
+    runner.handle_killed_job(job_id, str(uuid.uuid4()), session_factory=sf)
+    assert c.get(f"/api/v1/jobs/{job_id}", headers=HEADERS).json()["status"] == "queued"
+
+
+def test_polling_a_stalled_job_reports_failure(client):
+    from datetime import UTC, datetime, timedelta
+
+    c, sf = client
+    store_id = _store(c)
+    job_id, _ = _job_row(sf, store_id, type="forecast.run", status="processing", attempts=1, max_attempts=3, payload={})
+    with sf() as db:
+        db.get(Job, UUID(job_id)).updated_at = datetime.now(UTC) - timedelta(hours=1)
+        db.commit()
+
+    job = c.get(f"/api/v1/jobs/{job_id}", headers=HEADERS).json()
+    assert (job["status"], job["error_code"]) == ("failed", "stalled")
