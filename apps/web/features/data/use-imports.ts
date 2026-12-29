@@ -11,6 +11,32 @@ export type FileSet = Partial<Record<FileKind, File>>;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+/** Hosts such as Vercel reject request bodies over 4.5 MB, so every file goes up in parts of
+    at most 4 MiB (the API's PART_MAX_BYTES), then the API assembles and checks it. */
+const PART_BYTES = 4 * 1024 * 1024;
+
+async function sha256Hex(file: File): Promise<string | undefined> {
+  if (!globalThis.crypto?.subtle) return undefined; // only over HTTPS or on localhost
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function uploadFile(importId: string, kind: FileKind, file: File, token: string) {
+  if (file.size === 0) throw new Error(`${file.name} is empty.`);
+  const parts = Math.ceil(file.size / PART_BYTES);
+  for (let index = 0; index < parts; index++) {
+    await apiRequest(`/imports/${importId}/files/${kind}/parts/${index}`, token, {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file.slice(index * PART_BYTES, (index + 1) * PART_BYTES),
+    });
+  }
+  await apiRequest(`/imports/${importId}/files/${kind}/complete`, token, {
+    method: "POST",
+    body: JSON.stringify({ filename: file.name, parts, sha256: await sha256Hex(file) }),
+  });
+}
+
 export function useImportHistory() {
   const { token, storeId } = useSession();
   const path = token && UUID.test(storeId) ? `/stores/${storeId}/imports` : null;
@@ -54,11 +80,7 @@ export function useImportFlow(onChanged: () => Promise<void>) {
           files: kinds.map((kind) => ({ kind, filename: files[kind]!.name })),
         }),
       });
-      for (const kind of kinds) {
-        const form = new FormData();
-        form.append("file", files[kind]!);
-        await apiRequest(`/imports/${created.id}/files/${kind}`, token, { method: "POST", body: form });
-      }
+      for (const kind of kinds) await uploadFile(created.id, kind, files[kind]!, token);
       const validating = await apiRequest<ImportJob>(`/imports/${created.id}/validate`, token, {
         method: "POST",
       });
