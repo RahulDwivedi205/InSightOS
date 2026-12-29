@@ -92,7 +92,9 @@ def test_cross_tenant_isolation_and_role_enforcement(client):
 def test_store_validation_rejects_bad_currency_or_timezone(client):
     test_client, _ = client
     headers_a = {"Authorization": f"Bearer {make_token('user-a', 'a@merchant.com')}"}
-    ws_id = test_client.post("/api/v1/workspaces", json={"name": "Store A"}, headers=headers_a).json()["id"]
+    ws_id = test_client.post(
+        "/api/v1/workspaces", json={"name": "Store A"}, headers=headers_a
+    ).json()["id"]
 
     bad_tz = test_client.post(
         "/api/v1/stores",
@@ -107,3 +109,28 @@ def test_store_validation_rejects_bad_currency_or_timezone(client):
         headers=headers_a,
     )
     assert bad_curr.status_code == 422
+
+
+def test_list_workspace_stores_is_member_only(api):
+    """A returning user finds their stores again; nobody else can list them."""
+    from tests.conftest import make_token
+
+    owner = {"Authorization": f"Bearer {make_token('lister-a', 'la@example.com')}"}
+    other = {"Authorization": f"Bearer {make_token('lister-b', 'lb@example.com')}"}
+    ws = api.post("/api/v1/workspaces", json={"name": "Listed"}, headers=owner).json()["id"]
+    first = api.post(
+        "/api/v1/stores",
+        json={"workspace_id": ws, "name": "First", "currency": "INR", "timezone": "Asia/Kolkata"},
+        headers=owner,
+    ).json()["id"]
+    second = api.post(
+        "/api/v1/stores",
+        json={"workspace_id": ws, "name": "Second", "currency": "USD", "timezone": "UTC"},
+        headers=owner,
+    ).json()["id"]
+
+    res = api.get(f"/api/v1/workspaces/{ws}/stores", headers=owner)
+    assert res.status_code == 200
+    assert [s["id"] for s in res.json()] == [first, second]  # oldest first
+
+    assert api.get(f"/api/v1/workspaces/{ws}/stores", headers=other).status_code == 404

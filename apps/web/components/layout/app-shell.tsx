@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Menu, Store as StoreIcon, X } from "lucide-react";
 import { fetchApiHealth } from "@/lib/api";
-import { logOut } from "@/lib/auth";
+import { logOut, restoreStore } from "@/lib/auth";
 import { useSession } from "@/lib/session";
 import { NAV_LINKS } from "./nav-links";
 import { VerifyEmailNotice } from "./verify-email-notice";
@@ -94,6 +94,12 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const { token, storeId, ready } = useSession();
+
+  // A session from before stores were restored at sign-in, or one whose store was deleted.
+  useEffect(() => {
+    if (ready && token && !storeId) void restoreStore(token);
+  }, [ready, token, storeId]);
 
   useEffect(() => {
     if (!open) return;
