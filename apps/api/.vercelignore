@@ -1,0 +1,8 @@
+# Not needed to serve the API on Vercel.
+.venv
+.local_storage
+.pytest_cache
+.ruff_cache
+**/__pycache__
+tests
+evals

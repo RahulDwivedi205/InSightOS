@@ -45,7 +45,12 @@ def put(db: Session, key: str, workspace_id: uuid.UUID, path: Path) -> None:
     """Store the file at `path` under `key`, replacing an earlier version (caller commits)."""
     if not enabled():
         return
-    content = path.read_bytes()
+    put_bytes(db, key, workspace_id, path.read_bytes())
+
+
+def put_bytes(db: Session, key: str, workspace_id: uuid.UUID, content: bytes) -> None:
+    """Store `content` under `key` in Postgres whatever STORAGE_BACKEND is: for data every API
+    process must see, such as the parts of a chunked upload (caller commits)."""
     row = db.get(StoredFile, key)
     if row is None:
         row = StoredFile(key=key, workspace_id=workspace_id)
@@ -92,10 +97,18 @@ def fetch_prefix(db: Session, prefix: str, directory: Path) -> list[str]:
     return names
 
 
+def read(db: Session, key: str) -> bytes | None:
+    return db.execute(select(StoredFile.content).where(StoredFile.key == key)).scalar_one_or_none()
+
+
+def sizes(db: Session, prefix: str) -> dict[str, int]:
+    """Key -> size of every stored file under `prefix`."""
+    rows = db.execute(select(StoredFile.key, StoredFile.size_bytes).where(StoredFile.key.startswith(prefix)))
+    return {key: size for key, size in rows}
+
+
 def delete_prefix(db: Session, prefix: str) -> None:
-    """Remove every stored file under `prefix` (caller commits)."""
-    if not enabled():
-        return
+    """Remove every stored file under `prefix`, in either storage mode (caller commits)."""
     db.execute(
         delete(StoredFile).where(StoredFile.key.startswith(prefix)),
         execution_options={"synchronize_session": False},

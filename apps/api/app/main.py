@@ -15,6 +15,7 @@ from app.routes.auth import router as auth_router
 from app.routes.forecasts import router as forecasts_router
 from app.routes.health import router as health_router
 from app.routes.imports import router as imports_router
+from app.routes.internal import router as internal_router
 from app.routes.jobs import router as jobs_router
 from app.routes.settings import router as settings_router
 from app.routes.workspaces import router as workspaces_router
@@ -24,7 +25,13 @@ logger = logging.getLogger("insightos.api")
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    if settings.api_env == "production" and settings.jobs_inline:
+    if settings.vercel:
+        # No worker and no shared disk on Vercel: queued jobs would never run.
+        if not settings.jobs_inline:
+            raise RuntimeError("On Vercel JOBS_INLINE must be true: there is no worker to run queued jobs.")
+        if settings.storage_backend != "database":
+            raise RuntimeError("On Vercel STORAGE_BACKEND must be 'database': functions share no disk.")
+    elif settings.api_env == "production" and settings.jobs_inline:
         raise RuntimeError("JOBS_INLINE must be false in production: jobs belong on the worker.")
     if settings.api_env == "production" and len(settings.auth_jwt_secret.encode()) < MIN_SECRET_BYTES:
         raise RuntimeError(f"AUTH_JWT_SECRET must be set to at least {MIN_SECRET_BYTES} random bytes in production.")
@@ -47,7 +54,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
     )
 
@@ -85,6 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(anomalies_router, prefix="/api/v1")
     app.include_router(analyst_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")
+    app.include_router(internal_router, prefix="/api/v1")
 
     return app
 

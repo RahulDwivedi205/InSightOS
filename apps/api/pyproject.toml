@@ -44,6 +44,10 @@ include = ["app*"]
 [tool.setuptools.package-data]
 app = ["demo_data/mini_store/*"]
 
+# Vercel (Root Directory apps/api) serves this FastAPI app as one function; see vercel.json.
+[tool.vercel]
+entrypoint = "app.main:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
