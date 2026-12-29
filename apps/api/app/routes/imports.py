@@ -38,15 +38,14 @@ router = APIRouter(tags=["imports"])
 
 
 
+DEMO_FIXTURE_DIR = Path(__file__).resolve().parents[1] / "demo_data" / "mini_store"
+
+
 def _demo_fixture_dir(settings: Settings) -> Path:
-    if settings.demo_fixture_dir:
-        return Path(settings.demo_fixture_dir)
-    # Source checkout: walk up to the repository's data/ directory. Resolved per call, not
-    # at import, so a missing fixture can never stop the API from starting.
-    for parent in Path(__file__).resolve().parents:
-        candidate = parent / "data" / "fixtures" / "mini_store"
-        if candidate.is_dir():
-            return candidate
+    # Resolved per call, not at import, so a missing fixture can never stop the API starting.
+    candidate = Path(settings.demo_fixture_dir) if settings.demo_fixture_dir else DEMO_FIXTURE_DIR
+    if candidate.is_dir():
+        return candidate
     raise AppError(status_code=503, code="demo_unavailable", message="Demo dataset is not installed.")
 _UPLOAD_CHUNK = 1024 * 1024
 # States in which the staged files may still change and be (re)validated.

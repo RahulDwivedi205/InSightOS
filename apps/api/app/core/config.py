@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://insightos:insightos_dev@localhost:5432/insightos"
     redis_url: str = "redis://localhost:6379/0"
     storage_local_root: str = "./.local_storage"
-    # Bundled demo dataset; empty = locate data/fixtures/mini_store in the repository.
+    # Bundled demo dataset; empty = the copy shipped inside the package (app/demo_data/mini_store).
     demo_fixture_dir: str = ""
 
     # Background jobs. jobs_inline runs a job synchronously inside the request instead of

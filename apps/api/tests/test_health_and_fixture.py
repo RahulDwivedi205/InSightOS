@@ -12,7 +12,7 @@ from app.auth.tokens import issue_access_token, verify_access_token
 from app.core.config import Settings
 from app.main import app
 
-FIXTURE_DIR = Path(__file__).resolve().parents[3] / "data" / "fixtures" / "mini_store"
+FIXTURE_DIR = Path(__file__).resolve().parents[1] / "app" / "demo_data" / "mini_store"
 ELIGIBLE_STATUSES = {"paid", "fulfilled", "completed"}
 
 

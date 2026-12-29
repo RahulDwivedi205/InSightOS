@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.models import DailyMetric
 from tests.conftest import make_token
 
-FIXTURE_DIR = Path(__file__).resolve().parents[3] / "data" / "fixtures" / "mini_store"
+FIXTURE_DIR = Path(__file__).resolve().parents[1] / "app" / "demo_data" / "mini_store"
 
 
 
