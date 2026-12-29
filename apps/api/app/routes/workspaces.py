@@ -80,6 +80,20 @@ def list_workspaces(
     ]
 
 
+@router.get("/workspaces/{workspace_id}/stores", response_model=list[StoreOut])
+def list_stores(
+    workspace_id: UUID,
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[StoreOut]:
+    """The workspace's stores, oldest first, so a returning user lands back on their store."""
+    verify_workspace_access(db, user.user_id, workspace_id, min_role="viewer")
+    stores = db.execute(
+        select(Store).where(Store.workspace_id == workspace_id).order_by(Store.created_at)
+    ).scalars()
+    return [StoreOut.model_validate(s) for s in stores]
+
+
 @router.post("/stores", response_model=StoreOut, status_code=status.HTTP_201_CREATED)
 def create_store(
     payload: StoreCreate,
@@ -105,7 +119,11 @@ def create_store(
             action="store.created",
             target_type="store",
             target_id=str(store.id),
-            metadata_json={"name": store.name, "currency": store.currency, "timezone": store.timezone},
+            metadata_json={
+                "name": store.name,
+                "currency": store.currency,
+                "timezone": store.timezone,
+            },
         )
     )
     db.commit()

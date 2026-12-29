@@ -2,6 +2,8 @@
 job row, and returns a JSON-serializable result. Raise JobFailed for terminal, non-retryable
 failures; any other exception is treated as transient and retried with backoff."""
 
+import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -16,6 +18,8 @@ from app.services.forecasts.engine import generate_forecast_run
 from app.services.ingestion.committer import commit_staged_import
 from app.services.ingestion.storage import staged_file_paths
 from app.services.ingestion.validator import validate_import_files
+
+logger = logging.getLogger("insightos.jobs")
 
 REFRESH_FORECAST_HORIZON = 14
 
@@ -89,8 +93,16 @@ def handle_import_commit(ctx: JobContext) -> dict[str, Any]:
         # e.g. deleted while the job waited in the queue: never resurrect it.
         raise JobFailed("import_not_confirmable", f"Import is '{imp.status}'; nothing to commit.")
 
+    started = time.perf_counter()
     files = staged_file_paths(imp.workspace_id, imp.store_id, imp.id, db=ctx.db)
+    fetched = time.perf_counter()
     staged = validate_import_files(files, store_currency=store.currency, mapping=imp.mapping)
+    logger.info(
+        "commit_prepare import_id=%s fetch_files=%.2f validate=%.2f",
+        imp.id,
+        fetched - started,
+        time.perf_counter() - fetched,
+    )
     if staged.errors:
         imp.status = "failed"
         ctx.db.commit()

@@ -49,6 +49,7 @@ export function clearSession() {
 
 export const readAccessToken = () => window.localStorage.getItem(TOKEN_KEY) ?? "";
 export const readRefreshToken = () => window.localStorage.getItem(REFRESH_KEY) ?? "";
+export const readStoreId = () => window.localStorage.getItem(STORE_KEY) ?? "";
 export const saveStoreId = (id: string | null) => write(STORE_KEY, id && id.trim());
 
 function subscribe(onChange: () => void) {
@@ -62,7 +63,6 @@ function subscribe(onChange: () => void) {
 
 const read = (key: string) => () => window.localStorage.getItem(key) ?? "";
 const readToken = read(TOKEN_KEY);
-const readStoreId = read(STORE_KEY);
 const onServer = () => null;
 
 export function useSession(): Session {

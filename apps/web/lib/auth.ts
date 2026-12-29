@@ -1,5 +1,5 @@
-import { API_BASE_URL, ApiError, apiRequest, readError } from "./api";
-import { clearSession, readRefreshToken, saveTokens, type TokenPair } from "./session";
+import { API_BASE_URL, ApiError, apiRequest, readError, type Store, type Workspace } from "./api";
+import { clearSession, readRefreshToken, readStoreId, saveStoreId, saveTokens, type TokenPair } from "./session";
 
 export interface AuthUser {
   id: string;
@@ -40,7 +40,26 @@ export async function requestPasswordReset(email: string): Promise<void> {
 export async function resetPassword(token: string, newPassword: string): Promise<AuthUser> {
   const tokens = await postJson<TokensResponse>("/auth/password/reset", { token, new_password: newPassword });
   saveTokens(tokens);
+  await restoreStore(tokens.access_token);
   return tokens.user;
+}
+
+/** Logging out forgets the chosen store, so on the way back in pick the user's own: the first
+    store of their most recent workspace that has one. Never fails the sign-in itself. */
+export async function restoreStore(token: string): Promise<void> {
+  if (readStoreId()) return;
+  try {
+    const workspaces = await apiRequest<Workspace[]>("/workspaces", token);
+    for (const workspace of workspaces) {
+      const stores = await apiRequest<Store[]>(`/workspaces/${workspace.id}/stores`, token);
+      if (stores.length > 0) {
+        if (!readStoreId()) saveStoreId(stores[0].id);
+        return;
+      }
+    }
+  } catch {
+    // Offline or a server hiccup: the app still offers store setup.
+  }
 }
 
 export async function verifyEmail(token: string): Promise<AuthUser> {
@@ -68,6 +87,7 @@ export async function authenticate(mode: "signin" | "signup", email: string, pas
   if (!res.ok) throw new ApiError(readError(body ?? {}, res.status, false), res.status);
   const tokens = body as TokensResponse;
   saveTokens(tokens);
+  if (mode === "signin") await restoreStore(tokens.access_token);
   return tokens.user;
 }
 

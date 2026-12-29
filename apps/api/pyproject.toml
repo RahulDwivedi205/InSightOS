@@ -45,6 +45,13 @@ include = ["app*"]
 app = ["demo_data/mini_store/*"]
 
 # Vercel (Root Directory apps/api) serves this FastAPI app as one function; see vercel.json.
+[tool.uv]
+# Vercel installs with uv (Docker and CI use pip, which ignores this). xgboost lists scipy as a
+# dependency but imports it only for sparse matrices, which this app never passes it; dropping
+# it keeps the function bundle under Vercel's standard size. Over that size Vercel downloads
+# packages at every cold start, and a stalled download hangs the request until it times out.
+override-dependencies = ["scipy; sys_platform == 'never'"]
+
 [tool.vercel]
 entrypoint = "app.main:app"
 

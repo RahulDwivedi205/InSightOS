@@ -14,18 +14,32 @@ def _engine_options(database_url: str, on_vercel: bool, prepared_statements: boo
     options: dict = {"pool_pre_ping": True}
     if not database_url.startswith("postgresql"):
         return options
+    connect_args: dict = {}
     if on_vercel:
         # Many short-lived function instances: keep few connections each and drop idle ones
         # before the database (or its pooler) does.
         options.update(pool_size=2, max_overflow=3, pool_recycle=240)
+        # A frozen instance can wake holding a socket the network silently dropped: bound the
+        # connect and let TCP keepalives notice a dead peer in seconds, not the OS's minutes.
+        connect_args.update(
+            connect_timeout=10,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=3,
+        )
     if not prepared_statements:
-        options["connect_args"] = {"prepare_threshold": None}
+        connect_args["prepare_threshold"] = None
+    if connect_args:
+        options["connect_args"] = connect_args
     return options
 
 
 engine = create_engine(
     _settings.database_url,
-    **_engine_options(_settings.database_url, _settings.vercel, _settings.database_prepared_statements),
+    **_engine_options(
+        _settings.database_url, _settings.vercel, _settings.database_prepared_statements
+    ),
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
