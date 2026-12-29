@@ -3,11 +3,14 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.auth.tokens import MIN_SECRET_BYTES
 from app.core.config import get_settings
 from app.core.errors import AppError, app_error_handler
+from app.db.rls_guard import role_bypasses_rls
 from app.routes.analyst import router as analyst_router
 from app.routes.analytics import router as analytics_router
 from app.routes.anomalies import router as anomalies_router
@@ -58,11 +61,26 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
     )
 
+    enforce_rls_role = settings.api_env == "production"
+
     @app.middleware("http")
     async def attach_request_id_and_security_headers(request: Request, call_next):
         request_id = request.headers.get("X-Request-ID") or f"req_{uuid.uuid4().hex[:12]}"
         request.state.request_id = request_id
         start = time.perf_counter()
+        if enforce_rls_role and not request.url.path.endswith(("/health", "/ready")):
+            try:
+                bypass = await run_in_threadpool(role_bypasses_rls)
+            except Exception:  # noqa: BLE001 - database down: let the request fail on its own
+                bypass = False
+            if bypass:
+                logger.error("tenant_isolation_off: the database role bypasses row-level security")
+                return JSONResponse(
+                    status_code=503,
+                    content={"code": "tenant_isolation_off", "request_id": request_id,
+                             "message": "The API is misconfigured: its database role bypasses tenant "
+                                        "isolation. Connect it as the app role (python -m app.predeploy)."},
+                )
         response = await call_next(request)
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
 

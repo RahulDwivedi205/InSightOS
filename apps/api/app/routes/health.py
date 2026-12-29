@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
+from app.db.rls_guard import role_bypasses_rls
 from app.db.session import engine
 
 router = APIRouter(tags=["health"])
@@ -41,7 +42,13 @@ async def readiness_check(request: Request) -> JSONResponse:
     except (redis.RedisError, OSError):
         checks["redis"] = "error"
 
-    healthy = all(v == "ok" for v in checks.values())
+    try:
+        checks["tenant_isolation"] = "bypassed" if role_bypasses_rls() else "ok"
+    except (SQLAlchemyError, OSError):
+        checks["tenant_isolation"] = "unknown"
+    # Outside production a local superuser connection is normal; there it is reported, not fatal.
+    required = [k for k in checks if k != "tenant_isolation" or get_settings().api_env == "production"]
+    healthy = all(checks[k] == "ok" for k in required)
     code = status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE
     return JSONResponse(
         status_code=code,
