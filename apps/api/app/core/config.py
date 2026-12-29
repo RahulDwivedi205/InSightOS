@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The repository's .env (README: `cp .env.example .env` at the root), then one in the current
@@ -24,14 +24,28 @@ class Settings(BaseSettings):
     api_env: str = "development"
     api_cors_origins: str = "http://localhost:3000"
     database_url: str = "postgresql+psycopg://insightos:insightos_dev@localhost:5432/insightos"
+    # Owner/admin connection used only by `python -m app.predeploy` to run migrations and create
+    # the app's role. Empty: migrate with DATABASE_URL.
+    database_admin_url: str = ""
+    # Server-side prepared statements make bulk imports several times faster. Turn them off only
+    # behind a connection pooler that cannot handle them (PgBouncer older than 1.21 in
+    # transaction mode).
+    database_prepared_statements: bool = True
     redis_url: str = "redis://localhost:6379/0"
     storage_local_root: str = "./.local_storage"
-    # Bundled demo dataset; empty = locate data/fixtures/mini_store in the repository.
+    # Bundled demo dataset; empty = the copy shipped inside the package (app/demo_data/mini_store).
     demo_fixture_dir: str = ""
 
     # Background jobs. jobs_inline runs a job synchronously inside the request instead of
-    # queueing it to the worker: for tests and Redis-less local development only.
+    # queueing it to the worker: for tests, Redis-less local development, and Vercel.
     jobs_inline: bool = False
+    # Vercel sets VERCEL=1 in every function. There is no worker process and only /tmp is
+    # writable there, so jobs run inside the request, files live in Postgres and the disk cache
+    # moves to /tmp, unless those settings are given explicitly.
+    vercel: bool = False
+    # Vercel Cron calls /api/v1/internal/retention with "Authorization: Bearer <CRON_SECRET>".
+    # Empty disables that endpoint.
+    cron_secret: str = ""
     job_queue_name: str = "insightos"
     job_timeout_seconds: int = 900
 
@@ -78,6 +92,22 @@ class Settings(BaseSettings):
     analyst_monthly_budget_usd: float = 15.0
     analyst_input_usd_per_mtok: float = 4.0
     analyst_output_usd_per_mtok: float = 20.0
+
+    @model_validator(mode="after")
+    def _vercel_defaults(self) -> "Settings":
+        if self.vercel:
+            given = self.model_fields_set
+            if "jobs_inline" not in given:
+                self.jobs_inline = True
+            if "storage_backend" not in given:
+                self.storage_backend = "database"
+            if "job_timeout_seconds" not in given:
+                # A function stops at 300 s (Hobby maxDuration): past that a job is dead.
+                self.job_timeout_seconds = 300
+            if not self.storage_local_root.startswith("/tmp/"):
+                # Only /tmp is writable in a Vercel function (a copied ./.local_storage would fail).
+                self.storage_local_root = "/tmp/insightos"
+        return self
 
     @field_validator("database_url")
     @classmethod

@@ -46,6 +46,8 @@ Diagram and request flow: [docs/architecture.md](docs/architecture.md).
 
 Render (API, worker, Postgres, Redis) + Vercel (web) + Resend (email) + Claude (analyst):
 see [docs/deployment.md](docs/deployment.md). `render.yaml` is the Render Blueprint.
+Or everything on Vercel (API and web as two projects, Neon Postgres, Upstash Redis):
+see [docs/deployment-vercel.md](docs/deployment-vercel.md).
 
 Before launch, work through [docs/production-checklist.md](docs/production-checklist.md):
 backups and the restore drill ([docs/backups.md](docs/backups.md)), load benchmarks at the

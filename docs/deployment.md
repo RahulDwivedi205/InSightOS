@@ -1,5 +1,7 @@
 # Deploying InsightOS: Render + Vercel + Resend + Claude
 
+To run the API on Vercel too, with no Render services, see [deployment-vercel.md](deployment-vercel.md).
+
 | Piece | Where | Defined in |
 |---|---|---|
 | API (FastAPI) | Render web service | `render.yaml`, `apps/api/Dockerfile` |

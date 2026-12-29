@@ -34,7 +34,12 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import AuthSession, User
-from app.services.email import password_reset_message, send_email, verification_message
+from app.services.email import (
+    EmailMessage,
+    password_reset_message,
+    send_email,
+    verification_message,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -122,8 +127,22 @@ def _aware(dt: datetime) -> datetime:
 
 
 def _client_ip(request: Request) -> str:
+    if get_settings().vercel:
+        # Vercel puts the client's address in X-Forwarded-For and overwrites any value the
+        # client sent, so it cannot be spoofed; request.client is Vercel's own proxy.
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
     # Behind a proxy, run uvicorn with --proxy-headers so this is the real client address.
     return request.client.host if request.client else "unknown"
+
+
+def _send_after_response(tasks: BackgroundTasks, settings: Settings, message: EmailMessage) -> None:
+    if settings.vercel:
+        # A function may be frozen as soon as its response is sent: send before responding.
+        send_email(settings, message)
+    else:
+        tasks.add_task(send_email, settings, message)
 
 
 def _limit(settings: Settings, key: str, limit: int, window: int) -> None:
@@ -150,7 +169,7 @@ def _queue_verification(db: Session, user: User, settings: Settings, tasks: Back
     """Issue a verification link (caller commits) and send it after the response."""
     assert user.email is not None
     token = email_tokens.issue(db, user, email_tokens.VERIFY_EMAIL)
-    tasks.add_task(send_email, settings, verification_message(user.email, _link(settings, "verify-email", token)))
+    _send_after_response(tasks, settings, verification_message(user.email, _link(settings, "verify-email", token)))
 
 
 def _start_session(
@@ -351,7 +370,7 @@ def forgot_password(
             token = email_tokens.issue(db, user, email_tokens.PASSWORD_RESET)
             db.commit()
             link = _link(settings, "reset-password", token)
-            tasks.add_task(send_email, settings, password_reset_message(user.email, link))
+            _send_after_response(tasks, settings, password_reset_message(user.email, link))
     return {"status": "sent"}
 
 

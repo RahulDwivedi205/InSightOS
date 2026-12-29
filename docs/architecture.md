@@ -33,3 +33,7 @@ rate-limited per user.
 **Files.** On Render, accepted uploads and model files live in Postgres (`STORAGE_BACKEND=database`)
 so the API and worker need no shared disk. Raw uploads are deleted after 30 days; committed
 sales data stays until the merchant deletes the import or the workspace.
+
+**On Vercel** ([deployment-vercel.md](deployment-vercel.md)) there is no worker: the same jobs run
+inside the API request that starts them, uploads arrive in parts of at most 4 MiB, and Vercel
+Cron triggers retention. Everything else above is unchanged.

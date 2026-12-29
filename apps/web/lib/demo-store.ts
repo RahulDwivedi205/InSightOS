@@ -1,4 +1,4 @@
-/* The bundled mini_store demo (data/fixtures/mini_store), so the site and the app agree. */
+/* The bundled mini_store demo (apps/api/app/demo_data/mini_store), so the site and the app agree. */
 
 export interface DemoLine {
   order: string;

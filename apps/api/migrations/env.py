@@ -11,8 +11,10 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
+# `python -m app.predeploy` passes the admin URL; otherwise migrate with DATABASE_URL.
+url = config.attributes.get("database_url") or settings.database_url
 # configparser treats "%" as interpolation; URL-encoded passwords contain it.
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 

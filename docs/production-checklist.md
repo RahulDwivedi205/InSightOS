@@ -1,6 +1,7 @@
 # InsightOS Production Deployment Checklist
 
 For the Render + Vercel setup, follow `docs/deployment.md`; `render.yaml` covers steps 2 to 4.
+For Vercel only, follow `docs/deployment-vercel.md`: `python -m app.predeploy` replaces steps 2 and 3.
 
 1. **Sign-in**
    - Set `AUTH_JWT_SECRET` in the API environment to at least 32 random bytes

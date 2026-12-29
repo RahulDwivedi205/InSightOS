@@ -3,7 +3,6 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    DEMO_FIXTURE_DIR=/app/data/fixtures/mini_store \
     STORAGE_LOCAL_ROOT=/data/uploads
 
 WORKDIR /app
@@ -14,7 +13,6 @@ RUN pip install --no-cache-dir .
 
 COPY apps/api/migrations ./migrations
 COPY apps/api/alembic.ini ./
-COPY data/fixtures ./data/fixtures
 
 RUN useradd --create-home appuser \
     && mkdir -p /data/uploads \

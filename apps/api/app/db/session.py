@@ -8,7 +8,25 @@ from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 from app.core.config import get_settings
 
 _settings = get_settings()
-engine = create_engine(_settings.database_url, pool_pre_ping=True)
+
+
+def _engine_options(database_url: str, on_vercel: bool, prepared_statements: bool = True) -> dict:
+    options: dict = {"pool_pre_ping": True}
+    if not database_url.startswith("postgresql"):
+        return options
+    if on_vercel:
+        # Many short-lived function instances: keep few connections each and drop idle ones
+        # before the database (or its pooler) does.
+        options.update(pool_size=2, max_overflow=3, pool_recycle=240)
+    if not prepared_statements:
+        options["connect_args"] = {"prepare_threshold": None}
+    return options
+
+
+engine = create_engine(
+    _settings.database_url,
+    **_engine_options(_settings.database_url, _settings.vercel, _settings.database_prepared_statements),
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 # Keys in Session.info holding the verified tenant context for RLS.
