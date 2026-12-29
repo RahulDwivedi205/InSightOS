@@ -28,12 +28,17 @@ ITEMS = (
 
 # --- settings -----------------------------------------------------------------------------
 
+
 def test_vercel_defaults_to_inline_jobs_database_storage_and_tmp(monkeypatch):
     for name in ("STORAGE_BACKEND", "JOBS_INLINE", "JOB_TIMEOUT_SECONDS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("STORAGE_LOCAL_ROOT", "./.local_storage")  # as copied from .env.example
     s = settings_for_tests(vercel=True)
-    assert (s.jobs_inline, s.storage_backend, s.storage_local_root) == (True, "database", "/tmp/insightos")
+    assert (s.jobs_inline, s.storage_backend, s.storage_local_root) == (
+        True,
+        "database",
+        "/tmp/insightos",
+    )
     assert s.job_timeout_seconds == 300
     explicit = settings_for_tests(vercel=True, storage_local_root="/tmp/other", jobs_inline=False)
     assert explicit.storage_local_root == "/tmp/other" and explicit.jobs_inline is False
@@ -56,13 +61,22 @@ def test_startup_checks(monkeypatch):
 def test_engine_options_on_vercel():
     url = "postgresql+psycopg://u:p@db/x"
     options = _engine_options(url, on_vercel=True)
-    assert options["pool_size"] == 2 and "connect_args" not in options  # prepared statements stay on
+    assert options["pool_size"] == 2
+    args = options["connect_args"]
+    assert args["connect_timeout"] == 10 and args["keepalives"] == 1  # dead sockets fail fast
+    assert "prepare_threshold" not in args  # prepared statements stay on
     assert "pool_size" not in _engine_options(url, on_vercel=False)
-    assert _engine_options(url, on_vercel=True, prepared_statements=False)["connect_args"] == {
-        "prepare_threshold": None}
+    assert "connect_args" not in _engine_options(url, on_vercel=False)
+    assert (
+        _engine_options(url, on_vercel=True, prepared_statements=False)["connect_args"][
+            "prepare_threshold"
+        ]
+        is None
+    )
 
 
 # --- chunked uploads ------------------------------------------------------------------------
+
 
 def _new_import(c) -> str:
     ws = c.post("/api/v1/workspaces", json={"name": "V"}, headers=HEADERS).json()["id"]
@@ -73,16 +87,24 @@ def _new_import(c) -> str:
     ).json()["id"]
     return c.post(
         f"/api/v1/stores/{store}/imports",
-        json={"files": [{"kind": "orders", "filename": "o.csv"}, {"kind": "order_items", "filename": "i.csv"}]},
+        json={
+            "files": [
+                {"kind": "orders", "filename": "o.csv"},
+                {"kind": "order_items", "filename": "i.csv"},
+            ]
+        },
         headers=HEADERS,
     ).json()["id"]
 
 
 def _send_parts(c, imp: str, kind: str, content: bytes, size: int) -> int:
-    parts = [content[i:i + size] for i in range(0, len(content), size)]
+    parts = [content[i : i + size] for i in range(0, len(content), size)]
     for index, part in reversed(list(enumerate(parts))):  # order of arrival must not matter
-        r = c.put(f"/api/v1/imports/{imp}/files/{kind}/parts/{index}", content=part,
-                  headers={**HEADERS, "Content-Type": "application/octet-stream"})
+        r = c.put(
+            f"/api/v1/imports/{imp}/files/{kind}/parts/{index}",
+            content=part,
+            headers={**HEADERS, "Content-Type": "application/octet-stream"},
+        )
         assert r.status_code == 200, r.text
     return len(parts)
 
@@ -106,7 +128,14 @@ def test_file_sent_in_parts_is_assembled_validated_and_committed(api, admin_sess
         assert uploaded["sha256"] == hashlib.sha256(content).hexdigest()
 
     with admin_sessions() as db:  # parts are removed once assembled
-        assert db.scalar(select(func.count()).select_from(StoredFile).where(StoredFile.key.contains("/parts/"))) == 0
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(StoredFile)
+                .where(StoredFile.key.contains("/parts/"))
+            )
+            == 0
+        )
 
     assert api.post(f"/api/v1/imports/{imp}/validate", headers=HEADERS).status_code == 202
     assert api.post(f"/api/v1/imports/{imp}/confirm", headers=HEADERS).status_code == 202
@@ -135,7 +164,10 @@ def test_part_limits(api, monkeypatch):
     h = {**HEADERS, "Content-Type": "application/octet-stream"}
     too_big = b"x" * (import_routes.PART_MAX_BYTES + 1)
     assert api.put(f"{url}/0", content=too_big, headers=h).json()["code"] == "file_too_large"
-    assert api.put(f"{url}/{import_routes.MAX_PARTS}", content=b"a", headers=h).json()["code"] == "invalid_part"
+    assert (
+        api.put(f"{url}/{import_routes.MAX_PARTS}", content=b"a", headers=h).json()["code"]
+        == "invalid_part"
+    )
     assert api.put(f"{url}/0", content=b"", headers=h).json()["code"] == "empty_part"
 
     monkeypatch.setattr(import_routes, "MAX_FILE_BYTES", 10)
@@ -147,8 +179,16 @@ def test_part_limits(api, monkeypatch):
 
 def test_parts_need_editor_access_to_the_import(api):
     imp = _new_import(api)
-    stranger = {"Authorization": f"Bearer {make_token('someone-else')}", "Content-Type": "application/octet-stream"}
-    assert api.put(f"/api/v1/imports/{imp}/files/orders/parts/0", content=b"a", headers=stranger).status_code == 404
+    stranger = {
+        "Authorization": f"Bearer {make_token('someone-else')}",
+        "Content-Type": "application/octet-stream",
+    }
+    assert (
+        api.put(
+            f"/api/v1/imports/{imp}/files/orders/parts/0", content=b"a", headers=stranger
+        ).status_code
+        == 404
+    )
 
 
 def test_binary_file_sent_in_parts_is_still_rejected(api):
@@ -161,18 +201,28 @@ def test_binary_file_sent_in_parts_is_still_rejected(api):
 
 # --- cron retention, client IP, email ---------------------------------------------------------
 
+
 def test_retention_endpoint_needs_the_cron_secret(api, monkeypatch):
     from app.core.config import get_settings
     from app.main import app
 
     calls = []
-    monkeypatch.setattr(internal_routes, "run_retention", lambda settings: calls.append(1) or {"chat_messages": 0})
+    monkeypatch.setattr(
+        internal_routes, "run_retention", lambda settings: calls.append(1) or {"chat_messages": 0}
+    )
     assert api.get("/api/v1/internal/retention").status_code == 404  # disabled without a secret
 
-    app.dependency_overrides[get_settings] = lambda: settings_for_tests(cron_secret="s3cretcronvalue123")
+    app.dependency_overrides[get_settings] = lambda: settings_for_tests(
+        cron_secret="s3cretcronvalue123"
+    )
     assert api.get("/api/v1/internal/retention").status_code == 401
-    assert api.get("/api/v1/internal/retention", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    ok = api.get("/api/v1/internal/retention", headers={"Authorization": "Bearer s3cretcronvalue123"})
+    assert (
+        api.get("/api/v1/internal/retention", headers={"Authorization": "Bearer wrong"}).status_code
+        == 401
+    )
+    ok = api.get(
+        "/api/v1/internal/retention", headers={"Authorization": "Bearer s3cretcronvalue123"}
+    )
     assert ok.status_code == 200 and ok.json()["totals"] == {"chat_messages": 0} and calls == [1]
 
 
@@ -196,4 +246,3 @@ def test_email_is_sent_before_responding_on_vercel(monkeypatch):
     auth_routes._send_after_response(tasks, settings_for_tests(vercel=True), "m1")
     auth_routes._send_after_response(tasks, settings_for_tests(), "m2")
     assert sent == ["m1"] and len(queued) == 1
-

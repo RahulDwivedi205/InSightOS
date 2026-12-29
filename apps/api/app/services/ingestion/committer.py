@@ -1,3 +1,5 @@
+import logging
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -8,6 +10,8 @@ from app.models import Customer, Import, ImportLineage, Order, OrderItem, Produc
 from app.models.base import new_uuid
 from app.services.ingestion.validator import StagedImportData
 from app.services.metrics.aggregator import recompute_daily_metrics
+
+logger = logging.getLogger("insightos.ingestion")
 
 
 def item_entity_key(external_order_id: str, external_line_id: str) -> str:
@@ -56,6 +60,25 @@ def bulk_update(db: Session, model: type, rows: list[dict[str, Any]]) -> None:
     # ORM bulk UPDATE by primary key: every dict carries "id".
     for chunk in _chunks(rows):
         db.execute(update(model), chunk)
+
+
+class _Phases:
+    """Seconds spent in each step of a commit, logged once at the end (operators can see
+    where a slow import spends its time, e.g. against a host's time limit)."""
+
+    def __init__(self) -> None:
+        self.start = self.mark = time.perf_counter()
+        self.seconds: dict[str, float] = {}
+
+    def done(self, name: str) -> None:
+        now = time.perf_counter()
+        self.seconds[name] = round(now - self.mark, 2)
+        self.mark = now
+
+    def log(self, imp: Import, rows: int) -> None:
+        parts = " ".join(f"{k}={v}" for k, v in self.seconds.items())
+        total = round(time.perf_counter() - self.start, 2)
+        logger.info("commit_phases import_id=%s rows=%s %s total=%s", imp.id, rows, parts, total)
 
 
 class _LineageWriter:
@@ -110,6 +133,7 @@ def commit_staged_import(
     new_version = store.data_version + 1
     tenant = {"workspace_id": store.workspace_id, "store_id": store.id}
     lineage = _LineageWriter(db, store, imp)
+    phases = _Phases()
 
     # 1. Upsert Products (a handful of rows: ORM objects are fine here)
     existing_products = {
@@ -120,7 +144,9 @@ def commit_staged_import(
         sku = prod_row["sku"]
         existing = existing_products.get(sku)
         if existing is None:
-            p = Product(**tenant, sku=sku, name=prod_row["name"], category=prod_row["category"], active=True)
+            p = Product(
+                **tenant, sku=sku, name=prod_row["name"], category=prod_row["category"], active=True
+            )
             db.add(p)
             existing_products[sku] = p
             lineage.add("product", sku, prod_row)
@@ -145,6 +171,8 @@ def commit_staged_import(
     db.flush()  # product ids, before order lines reference them
     product_ids = {sku: p.id for sku, p in existing_products.items()}
 
+    phases.done("products")
+
     # 2. Upsert Customers & Orders
     customer_ids: dict[str, Any] = dict(
         db.execute(
@@ -152,7 +180,9 @@ def commit_staged_import(
         ).all()
     )
     order_ids: dict[str, Any] = dict(
-        db.execute(select(Order.external_order_id, Order.id).where(Order.store_id == store.id)).all()
+        db.execute(
+            select(Order.external_order_id, Order.id).where(Order.store_id == store.id)
+        ).all()
     )
     new_customers: list[dict[str, Any]] = []
     new_orders: dict[str, dict[str, Any]] = {}
@@ -166,7 +196,9 @@ def commit_staged_import(
             if cust_uuid is None:
                 cust_uuid = new_uuid()
                 customer_ids[ext_cust_id] = cust_uuid
-                new_customers.append({"id": cust_uuid, **tenant, "external_customer_id": ext_cust_id})
+                new_customers.append(
+                    {"id": cust_uuid, **tenant, "external_customer_id": ext_cust_id}
+                )
 
         ext_order_id = order_row["external_order_id"]
         fields = {
@@ -193,6 +225,8 @@ def commit_staged_import(
     bulk_insert(db, Order, list(new_orders.values()))
     bulk_update(db, Order, list(changed_orders.values()))
     del new_customers, new_orders, changed_orders, customer_ids
+
+    phases.done("orders")
 
     # 3. Upsert Order Items
     item_ids: dict[tuple[Any, str], Any] = {
@@ -241,9 +275,13 @@ def commit_staged_import(
     bulk_update(db, OrderItem, list(changed_items.values()))
     del new_items, changed_items
 
+    phases.done("items")
+
     # 4. Upsert Refunds
     refund_ids: dict[str, Any] = dict(
-        db.execute(select(Refund.external_refund_id, Refund.id).where(Refund.store_id == store.id)).all()
+        db.execute(
+            select(Refund.external_refund_id, Refund.id).where(Refund.store_id == store.id)
+        ).all()
     )
     new_refunds: dict[str, dict[str, Any]] = {}
     changed_refunds: dict[Any, dict[str, Any]] = {}
@@ -281,10 +319,13 @@ def commit_staged_import(
     lineage.flush()
     del new_refunds, changed_refunds, order_ids, item_ids, refund_ids
 
+    phases.done("refunds")
+
     # 5. Update Store data_version & recompute daily_metrics
     db.flush()
     store.data_version = new_version
     recompute_daily_metrics(db, store, new_version)
+    phases.done("metrics")
 
     imp.status = "succeeded"
     imp.data_version = new_version
@@ -296,5 +337,7 @@ def commit_staged_import(
         "committed_refunds": len(staged.refunds),
     }
     db.commit()
+    phases.done("db_commit")
+    phases.log(imp, len(staged.orders) + len(staged.order_items) + len(staged.refunds))
     db.refresh(imp)
     return imp

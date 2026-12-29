@@ -32,3 +32,6 @@ ml/artifacts/
 
 # OS
 .DS_Store
+
+# Vercel CLI project links
+.vercel
