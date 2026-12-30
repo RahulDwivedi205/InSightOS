@@ -32,7 +32,7 @@ def _invite(api, ws, email="alice@example.com", role="editor"):
 
 
 def _token(invitation: dict) -> str:
-    return parse_qs(urlparse(invitation["accept_url"]).query)["token"][0]
+    return parse_qs(urlparse(invitation["accept_url"]).fragment)["token"][0]
 
 
 def _set_email(admin_sessions, user_id, email):

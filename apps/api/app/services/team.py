@@ -185,7 +185,8 @@ def create_invitation(
     db.commit()
     db.refresh(inv)
 
-    link = f"{settings.app_base_url.rstrip('/')}/invite?{urlencode({'token': token})}"
+    # The token rides in the URL fragment, which browsers never send to servers or in Referer.
+    link = f"{settings.app_base_url.rstrip('/')}/invite#{urlencode({'token': token})}"
     workspace = db.get(Workspace, ctx.workspace_id)
     inviter = db.get(User, ctx.user_id)
     send_email(

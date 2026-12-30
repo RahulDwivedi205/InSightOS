@@ -23,7 +23,37 @@ export interface Store {
   currency: string;
   timezone: string;
   data_version: number;
+  /** Bumped by every edit; send it back when editing so a concurrent change isn't overwritten. */
+  version: number;
   created_at: string;
+  updated_at?: string | null;
+}
+
+/** One page of a list endpoint. Pass `next_cursor` back as `?cursor=` for the next page. */
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+export type Role = "owner" | "editor" | "viewer";
+
+export interface Member {
+  user_id: string;
+  email: string | null;
+  display_name: string | null;
+  role: Role;
+  joined_at: string;
+}
+
+export interface Invitation {
+  id: string;
+  workspace_id: string;
+  email: string;
+  role: "editor" | "viewer";
+  status: "pending" | "accepted" | "revoked" | "expired";
+  expires_at: string;
+  created_at: string;
+  accept_url?: string | null;
 }
 
 export interface ValidationErrorItem {
@@ -66,7 +96,10 @@ export async function fetchApiHealth(): Promise<HealthResponse | null> {
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    /** The API's error code, e.g. "edit_conflict" (see the API's error format). */
+    readonly code?: string,
+    readonly details?: unknown
   ) {
     super(message);
   }
@@ -80,7 +113,7 @@ interface FieldError {
   msg?: string;
 }
 
-/** The API sends its own `message`; FastAPI's validation errors arrive as a `detail` list. */
+/** Every API error carries `message`; `detail` is kept for older API versions. */
 export function readError(body: { message?: unknown; detail?: unknown }, status: number, signedIn = true): string {
   if (status === 401 && signedIn) return "Your session has expired. Log in again to carry on.";
   if (typeof body.message === "string") return body.message;
@@ -147,8 +180,8 @@ async function send(path: string, token: string, options: RequestInit, retry = t
     if (fresh) return send(path, fresh, options, false);
   }
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(readError(body ?? {}, res.status), res.status);
+    const body = (await res.json().catch(() => ({}))) ?? {};
+    throw new ApiError(readError(body, res.status), res.status, body.code, body.details);
   }
   return res;
 }
@@ -158,7 +191,29 @@ export async function apiRequest<T>(
   token: string,
   options: RequestInit = {}
 ): Promise<T> {
-  return (await (await send(path, token, options)).json()) as T;
+  const res = await send(path, token, options);
+  if (res.status === 204) return undefined as T; // No Content: nothing to parse
+  return (await res.json()) as T;
+}
+
+/** Every item of a paged list, following `next_cursor` (up to `maxPages` pages of 100). */
+export async function apiListAll<T>(
+  path: string,
+  token: string,
+  options: RequestInit = {},
+  maxPages = 20
+): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page++) {
+    const sep = path.includes("?") ? "&" : "?";
+    const url = `${path}${sep}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const res: Page<T> = await apiRequest<Page<T>>(url, token, options);
+    items.push(...res.items);
+    cursor = res.next_cursor;
+    if (!cursor) break;
+  }
+  return items;
 }
 
 export async function apiDownload(path: string, token: string, filename: string): Promise<void> {

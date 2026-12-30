@@ -6,6 +6,7 @@ import { Notice, PageHeader } from "@/components/ui";
 import { ImportList } from "./import-list";
 import { Retention } from "./retention";
 import { StoreForm } from "./store-form";
+import { Team } from "./team";
 import { useSettings } from "./use-settings";
 
 export function Settings() {
@@ -25,8 +26,8 @@ export function Settings() {
   return (
     <>
       <PageHeader copy="white" title="Settings" art={<DrawersArt />} artWidth="w-[210px] mr-14">
-        Change your store&rsquo;s name and reporting timezone, remove imports, or delete the
-        workspace. Changes are recorded in the audit log.
+        Change your store&rsquo;s name and reporting timezone, invite your team, remove imports, or
+        delete the workspace. Changes are recorded in the audit log.
       </PageHeader>
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -35,7 +36,9 @@ export function Settings() {
 
       {data && (
         <>
-          <StoreForm key={data.store.id} store={data.store} busy={busy} onSave={saveStore} />
+          {/* Keyed by version, so after a save or a conflict the form shows the stored values. */}
+          <StoreForm key={`${data.store.id}-${data.store.version}`} store={data.store} busy={busy} onSave={saveStore} />
+          <Team workspaceId={data.store.workspace_id} />
           <ImportList imports={data.imports} busy={busy} onRemove={confirmRemove} />
         </>
       )}

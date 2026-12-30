@@ -10,7 +10,7 @@ export function StoreForm({
 }: {
   store: Store;
   busy: boolean;
-  onSave: (name: string, timezone: string) => void;
+  onSave: (name: string, timezone: string, version: number) => void;
 }) {
   const [name, setName] = useState(store.name);
   const [timezone, setTimezone] = useState(store.timezone);
@@ -19,11 +19,20 @@ export function StoreForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(name, timezone);
+          onSave(name.trim(), timezone, store.version);
         }}
         className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_auto]"
       >
-        <TextField id="store-name" label="Store Name" required value={name} onChange={(e) => setName(e.target.value)} />
+        <TextField
+          id="store-name"
+          label="Store Name"
+          required
+          maxLength={120}
+          pattern=".*\S.*"
+          title="The store name can't be blank."
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
         <SelectField
           id="store-timezone"
           label="Reporting Timezone"

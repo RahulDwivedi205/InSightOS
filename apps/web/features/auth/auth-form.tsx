@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Notice, SweepButton, TextField } from "@/components/ui";
+import { pendingInvite } from "@/lib/auth";
 import { devTokenAllowed } from "@/lib/session";
 import { DevTokenForm } from "./dev-token-form";
 import { useSignIn, type AuthMode } from "./use-sign-in";
@@ -16,7 +17,8 @@ const TEXT = {
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter();
   const text = TEXT[mode];
-  const goOn = () => router.push(text.next);
+  // Someone who opened an invitation before signing in goes back to accept it.
+  const goOn = () => router.push(pendingInvite.read() ? "/invite" : text.next);
   const { submit, busy, error, status } = useSignIn(goOn);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

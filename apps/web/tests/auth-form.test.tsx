@@ -7,7 +7,8 @@ import { authenticate } from "@/lib/auth";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/lib/auth", () => ({ authenticate: vi.fn() }));
+const invite = { token: "" };
+vi.mock("@/lib/auth", () => ({ authenticate: vi.fn(), pendingInvite: { read: () => invite.token } }));
 
 const authenticateMock = vi.mocked(authenticate);
 
@@ -20,6 +21,7 @@ describe("AuthForm", () => {
   beforeEach(() => {
     push.mockReset();
     authenticateMock.mockReset();
+    invite.token = "";
   });
 
   it("renders the log-in form with a password reset link", () => {
@@ -56,6 +58,16 @@ describe("AuthForm", () => {
     expect(authenticateMock).toHaveBeenCalledWith("signin", "a@b.co", "correct horse");
     expect(await screen.findByRole("status")).toHaveTextContent("Signed in.");
     expect(push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("goes back to a pending invitation after logging in", async () => {
+    invite.token = "invite-token";
+    authenticateMock.mockResolvedValueOnce({ id: "u1", email: "a@b.co", display_name: null, email_verified: true });
+    render(<AuthForm mode="signin" />);
+    await fillIn("a@b.co", "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Signed in.");
+    expect(push).toHaveBeenCalledWith("/invite");
   });
 
   it("sends a new account to onboarding", async () => {
