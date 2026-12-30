@@ -32,6 +32,7 @@ from app.auth.ratelimit import get_rate_limiter
 from app.auth.tokens import hash_refresh_token, issue_access_token, new_refresh_token
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.http import client_ip
 from app.db.session import get_db
 from app.models import AuthSession, User
 from app.services.email import (
@@ -127,14 +128,7 @@ def _aware(dt: datetime) -> datetime:
 
 
 def _client_ip(request: Request) -> str:
-    if get_settings().vercel:
-        # Vercel puts the client's address in X-Forwarded-For and overwrites any value the
-        # client sent, so it cannot be spoofed; request.client is Vercel's own proxy.
-        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        if forwarded:
-            return forwarded
-    # Behind a proxy, run uvicorn with --proxy-headers so this is the real client address.
-    return request.client.host if request.client else "unknown"
+    return client_ip(request, get_settings())
 
 
 def _send_after_response(tasks: BackgroundTasks, settings: Settings, message: EmailMessage) -> None:

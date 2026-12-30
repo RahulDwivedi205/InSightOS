@@ -54,8 +54,21 @@ class Settings(BaseSettings):
     auth_jwt_secret: str = ""
     auth_access_token_minutes: int = 15
     auth_refresh_token_days: int = 30
-    # "redis" shares login attempt counters across API processes; "memory" is per process.
+    # Where rate-limit counters live (sign-in, analyst, API-wide): "redis" (falls back to
+    # Postgres while Redis is unreachable), "database" (Postgres only, for hosts without Redis)
+    # or "memory" (one process: tests and local development).
     auth_rate_limit_backend: str = "redis"
+    # Requests a minute one client address may make to the API. 0 turns the limit off.
+    api_rate_limit_per_minute: int = 300
+
+    # Request logs: one JSON line per request on stdout. LOG_FORMAT=text for local reading.
+    log_level: str = "INFO"
+    log_format: str = "json"
+
+    # Server-side cache for analytics reads (KPIs, time series, rankings, forecasts): entries
+    # are keyed by the store's data_version, so a new import makes old entries unreachable.
+    # Seconds to keep an entry; 0 turns the cache off.
+    read_cache_ttl_seconds: int = 600
 
     # Where uploads and model files live. "local": only on this machine's disk (API and worker
     # must share it). "database": Postgres holds every file and the disk is a cache, so the API

@@ -57,6 +57,8 @@ def settings_for_tests(**overrides) -> Settings:
     base = {
         "auth_jwt_secret": TEST_JWT_SECRET,
         "auth_rate_limit_backend": "memory",
+        "api_rate_limit_per_minute": 0,  # tests that need the API-wide limit turn it on
+        "read_cache_ttl_seconds": 0,  # tests that need the read cache turn it on
         # Never call the real Claude API or send real email from tests.
         "analyst_llm_enabled": False,
         "anthropic_api_key": "",
@@ -138,3 +140,12 @@ def api(db_engines, tmp_path) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+def bearer(user_id: str, email: str | None = None) -> dict[str, str]:
+    return {"Authorization": f"Bearer {make_token(user_id, email or f'{user_id}@example.com')}"}
+
+
+@pytest.fixture()
+def owner_headers() -> dict[str, str]:
+    return bearer("owner-1", "owner@example.com")
