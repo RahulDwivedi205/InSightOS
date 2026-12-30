@@ -63,7 +63,7 @@ def test_postgres_rls_isolates_tenants():
         )
 
     try:
-        # Verify RLS policies exist on all 18 tenant-scoped tables
+        # Verify RLS policies exist on all 19 tenant-scoped tables (invitations since 0010)
         with engine.connect() as conn:
             count = conn.execute(
                 text(
@@ -71,7 +71,7 @@ def test_postgres_rls_isolates_tenants():
                     "WHERE schemaname = 'public' AND rowsecurity = true"
                 )
             ).scalar_one()
-            assert count == 18
+            assert count == 19
 
             # Check policy expressions enforce current_workspace_id
             policies = conn.execute(

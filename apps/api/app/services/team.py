@@ -34,6 +34,12 @@ from app.services.email import invitation_message, send_email
 from app.services.workspaces import first_store_id
 
 INVITATION_LIFETIME = timedelta(days=7)
+_NOT_FOR_YOU = AppError(
+    404,
+    "invitation_not_found",
+    "This invitation link isn't valid for the account you're signed in with. Log in with the "
+    "email address it was sent to.",
+)
 
 
 def _now() -> datetime:
@@ -217,7 +223,9 @@ def revoke_invitation(db: Session, ctx: TenantContext, invitation_id: UUID) -> N
 def accept_invitation(db: Session, user: AuthenticatedUser, token: str) -> InvitationAccepted:
     inv = db.execute(select(Invitation).where(Invitation.token_hash == _hash(token))).scalar_one_or_none()
     if inv is None:
-        raise AppError(404, "invitation_not_found", "This invitation link isn't valid.")
+        # Under RLS an invitation for another address is invisible, so "not yours" and "no such
+        # invitation" look the same, and the link never reveals who it was meant for.
+        raise _NOT_FOR_YOU
     workspace = db.get(Workspace, inv.workspace_id)
     status = _status(inv)
     if status in ("revoked", "expired") or workspace is None or workspace.deleted_at is not None:
@@ -226,11 +234,7 @@ def accept_invitation(db: Session, user: AuthenticatedUser, token: str) -> Invit
     account = db.get(User, user.user_id)
     email = (account.email if account and account.email else user.email or "").lower()
     if email != inv.email.lower():
-        raise AppError(
-            403,
-            "invitation_wrong_account",
-            f"This invitation is for {inv.email}. Log in with that address to accept it.",
-        )
+        raise _NOT_FOR_YOU
 
     set_tenant_context(db, inv.workspace_id)
     member = db.get(Membership, (inv.workspace_id, user.user_id))

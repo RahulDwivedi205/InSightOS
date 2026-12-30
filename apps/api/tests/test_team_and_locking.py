@@ -86,7 +86,8 @@ def test_only_owners_invite_and_the_invited_address_must_accept(api, admin_sessi
     inv = _invite(api, ws)
 
     stolen = api.post("/api/v1/invitations/accept", json={"token": _token(inv)}, headers=MALLORY)
-    assert stolen.status_code == 403 and stolen.json()["code"] == "invitation_wrong_account"
+    # Same answer as a made-up token: the link doesn't reveal whom it was for.
+    assert stolen.status_code == 404 and stolen.json()["code"] == "invitation_not_found"
     assert api.post(
         f"/api/v1/workspaces/{ws}/invitations", json={"email": "x@example.com"}, headers=MALLORY
     ).status_code == 404  # not a member at all
@@ -225,3 +226,39 @@ def test_lists_are_paginated_with_cursors(api):
 def test_bad_cursor_and_limit_are_refused(api):
     assert api.get("/api/v1/workspaces?cursor=garbage!!", headers=OWNER).json()["code"] == "invalid_cursor"
     assert api.get("/api/v1/workspaces?limit=1000", headers=OWNER).status_code == 422
+
+
+def test_concurrent_editors_cannot_both_win(api, db_engines):
+    """Both editors read version 1 before either saves. The version check is in the UPDATE
+    itself, so the second save fails even though its in-memory copy still says version 1."""
+    from uuid import UUID
+
+    from sqlalchemy.orm import sessionmaker
+
+    from app.auth.tenant import TenantContext
+    from app.core.errors import AppError
+    from app.db.session import bind_user_context, set_tenant_context
+    from app.models import Store
+    from app.schemas.workspace import StoreUpdate
+    from app.services.workspaces import update_store
+
+    ws, store = _workspace_and_store(api)
+    sessions = sessionmaker(bind=db_engines[0], autoflush=False)
+    ctx = TenantContext(user_id="owner-1", workspace_id=UUID(ws), role="owner", store_id=UUID(store["id"]))
+    a, b = sessions(), sessions()
+    for s in (a, b):
+        bind_user_context(s, "owner-1")
+        set_tenant_context(s, UUID(ws))
+        assert s.get(Store, UUID(store["id"])).version == 1  # both have read version 1
+
+    update_store(a, ctx, UUID(store["id"]), StoreUpdate(name="A wins", version=1), None)
+    try:
+        update_store(b, ctx, UUID(store["id"]), StoreUpdate(name="B loses", version=1), None)
+        raise AssertionError("the second editor overwrote the first")
+    except AppError as exc:
+        assert exc.status_code == 409 and exc.code == "edit_conflict"
+        assert exc.details["current"]["name"] == "A wins"
+    finally:
+        a.close()
+        b.close()
+    assert api.get(f"/api/v1/stores/{store['id']}", headers=OWNER).json()["name"] == "A wins"
