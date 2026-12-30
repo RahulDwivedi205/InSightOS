@@ -190,3 +190,56 @@ def serialize_job(job: Job) -> dict[str, Any]:
         "started_at": job.started_at.isoformat() if job.started_at else None,
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
     }
+
+
+def request_job(
+    db: Session,
+    settings: Settings,
+    *,
+    workspace_id: uuid.UUID,
+    store_id: uuid.UUID,
+    job_type: str,
+    match: dict[str, Any],
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return the live job of this type and payload if there is one, else create and dispatch
+    a new one. Repeated clicks therefore share one job."""
+    active = find_active_job(db, store_id, job_type, **match)
+    if active is not None:
+        return serialize_job(active)
+    job = create_job(
+        db, workspace_id=workspace_id, store_id=store_id, job_type=job_type, payload={**match, **(extra or {})}
+    )
+    db.commit()
+    dispatch(db, job, settings)
+    db.refresh(job)
+    return serialize_job(job)
+
+
+def get_job(db: Session, job_id: uuid.UUID) -> Job:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise AppError(status_code=404, code="resource_not_found", message="Job not found.")
+    return job
+
+
+def refresh_status(db: Session, job: Job) -> dict[str, Any]:
+    if fail_if_stalled(db, job):
+        # The worker died or lost the message: tell the person now rather than leave the
+        # page polling a job that will never finish.
+        db.commit()
+    return serialize_job(job)
+
+
+def list_store_jobs(
+    db: Session, store_id: uuid.UUID, page, job_type: str | None = None, job_status: str | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
+    from app.core.pagination import paginate
+
+    stmt = select(Job).where(Job.store_id == store_id, Job.type != "import.create")
+    if job_type:
+        stmt = stmt.where(Job.type == job_type)
+    if job_status:
+        stmt = stmt.where(Job.status == job_status)
+    rows, cursor = paginate(db, stmt, page, sort=Job.created_at, id_col=Job.id)
+    return [serialize_job(j) for j in rows], cursor
