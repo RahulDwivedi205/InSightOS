@@ -153,3 +153,32 @@ def test_app_errors_keep_their_format(api):
     r = api.get("/api/v1/workspaces")
     assert r.status_code == 401
     _assert_error_shape(r.json(), "missing_auth")
+
+
+def test_ready_without_redis_when_jobs_run_inline(api, monkeypatch):
+    """On Vercel jobs run inline, so a missing Redis slows nothing down: limits use Postgres."""
+    from app.routes import health
+
+    live = settings_for_tests(jobs_inline=True, redis_url=UNREACHABLE_REDIS, auth_rate_limit_backend="redis")
+    monkeypatch.setattr(health, "get_settings", lambda: live)
+    monkeypatch.setattr(health, "get_rate_limiter", lambda *_: FailClosed(RedisRateLimiter(UNREACHABLE_REDIS, MemoryRateLimiter())))
+    monkeypatch.setattr(health, "role_bypasses_rls", lambda: False)
+    monkeypatch.setattr(health.engine, "connect", lambda: _FakeConn())
+    r = api.get("/api/v1/ready")
+    assert r.json()["checks"]["redis"] == "error"
+    assert r.json()["checks"]["rate_limits"] == "database"
+    assert r.status_code == 200 and r.json()["status"] == "ready"
+
+    live.jobs_inline = False  # with a queue to feed, Redis is required
+    assert api.get("/api/v1/ready").status_code == 503
+
+
+class _FakeConn:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, *_):
+        return None
