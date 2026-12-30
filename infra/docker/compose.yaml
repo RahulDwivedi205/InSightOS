@@ -1,5 +1,5 @@
 # Infrastructure only (default):   docker compose -f infra/docker/compose.yaml up -d
-# Full stack (API + worker too):   docker compose -f infra/docker/compose.yaml --profile app up -d --build
+# Full stack (API, worker, web):   docker compose -f infra/docker/compose.yaml --profile app up -d --build
 services:
   postgres:
     image: postgres:16-alpine
@@ -94,6 +94,19 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ../../apps/web
+      args:
+        # Read by the browser, so it is the API address as seen from the host, not from the container.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+    ports:
+      # The API's default CORS origin (API_CORS_ORIGINS) is http://localhost:3000.
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      - api
 
 volumes:
   postgres_data:

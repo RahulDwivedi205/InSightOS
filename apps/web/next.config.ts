@@ -38,6 +38,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The Docker image sets NEXT_OUTPUT=standalone to get a self-contained server.js;
+  // Vercel and `next start` keep the default output.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   reactStrictMode: true,
   poweredByHeader: false,
   // Other lockfiles further up the disk otherwise make Next guess the wrong root.

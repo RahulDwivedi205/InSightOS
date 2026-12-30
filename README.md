@@ -10,6 +10,7 @@ Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into ve
 - **Infra**: `infra/docker/compose.yaml` (PostgreSQL 16 + Redis 7)
 
 Diagram and request flow: [docs/architecture.md](docs/architecture.md).
+Database tables and relationships (ER diagram, tenancy): [docs/data-model.md](docs/data-model.md).
 
 ## Quickstart (Local)
 
@@ -68,9 +69,14 @@ docker compose -f infra/docker/compose.yaml --profile app up -d --build
 ```
 
 Starts Postgres, Redis, a one-shot `migrate` service (migrations + least-privilege `insightos_app` role),
-the API on port 8000 and the worker. API and worker share the `uploads` volume and connect as
+the API on port 8000, the worker and the web app at http://localhost:3000 (`apps/web/Dockerfile`,
+a standalone Next.js build). API and worker share the `uploads` volume and connect as
 `insightos_app`, which cannot bypass row-level security. Change that role's password
 (`infra/docker/init-app-role.sql`, `APP_DATABASE_URL`) before any shared deployment.
+
+The browser calls the API directly, so the API address is baked into the web image at build time:
+set `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000/api/v1`) before building if the API
+is elsewhere, and add the web app's origin to `API_CORS_ORIGINS` if you change `WEB_PORT` (default 3000).
 
 ## Background jobs
 
