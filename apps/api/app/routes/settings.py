@@ -1,16 +1,13 @@
 import shutil
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import AuthenticatedUser, get_current_user
-from app.auth.tenant import verify_store_access, verify_workspace_access
+from app.auth.tenant import verify_store_access
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.jobs.service import recover_import_state
@@ -21,7 +18,6 @@ from app.models import (
     Import,
     ModelRun,
     Store,
-    Workspace,
 )
 from app.services import filestore
 from app.services.ingestion.rollback import rollback_import
@@ -29,65 +25,6 @@ from app.services.ingestion.storage import get_import_dir
 from app.services.metrics.aggregator import recompute_daily_metrics
 
 router = APIRouter(tags=["settings"])
-
-
-class StoreUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    timezone: str | None = Field(default=None, min_length=1, max_length=64)
-
-    @field_validator("timezone")
-    @classmethod
-    def validate_timezone(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        try:
-            ZoneInfo(v)
-        except ZoneInfoNotFoundError as exc:
-            raise ValueError(f"Invalid IANA timezone: {v}") from exc
-        return v
-
-
-@router.patch("/stores/{store_id}")
-def update_store_settings(
-    store_id: UUID,
-    payload: StoreUpdate,
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-) -> dict:
-    verify_store_access(db, user.user_id, store_id, min_role="editor")
-    store = db.get(Store, store_id)
-    assert store is not None
-
-    tz_changed = payload.timezone is not None and payload.timezone != store.timezone
-    if payload.name is not None:
-        store.name = payload.name.strip()
-    if payload.timezone is not None:
-        store.timezone = payload.timezone
-
-    if tz_changed and store.data_version > 0:
-        store.data_version += 1
-        recompute_daily_metrics(db, store, store.data_version)
-
-    db.add(
-        AuditEvent(
-            workspace_id=store.workspace_id,
-            actor_id=user.user_id,
-            action="store.updated",
-            target_type="store",
-            target_id=str(store.id),
-            metadata_json={"name": store.name, "timezone": store.timezone, "data_version": store.data_version},
-        )
-    )
-    db.commit()
-    db.refresh(store)
-    return {
-        "id": str(store.id),
-        "workspace_id": str(store.workspace_id),
-        "name": store.name,
-        "currency": store.currency,
-        "timezone": store.timezone,
-        "data_version": store.data_version,
-    }
 
 
 @router.delete("/imports/{import_id}")
@@ -155,28 +92,3 @@ def delete_import(
         "data_version": store.data_version,
         **rollback_counts,
     }
-
-
-@router.delete("/workspaces/{workspace_id}", status_code=status.HTTP_200_OK)
-def delete_workspace(
-    workspace_id: UUID,
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-) -> dict:
-    verify_workspace_access(db, user.user_id, workspace_id, min_role="owner")
-    ws = db.get(Workspace, workspace_id)
-    assert ws is not None
-
-    ws.deleted_at = datetime.now(UTC)
-    db.add(
-        AuditEvent(
-            workspace_id=ws.id,
-            actor_id=user.user_id,
-            action="workspace.deleted",
-            target_type="workspace",
-            target_id=str(ws.id),
-            metadata_json={"name": ws.name},
-        )
-    )
-    db.commit()
-    return {"status": "deleted", "workspace_id": str(ws.id)}

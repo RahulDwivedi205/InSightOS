@@ -120,6 +120,44 @@ class Membership(Base, TimestampMixin):
     )
 
 
+class Invitation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """An owner's invitation for an email address to join a workspace as editor or viewer.
+    Holds the SHA-256 of the emailed token, never the token itself."""
+
+    __tablename__ = "invitations"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    invited_by: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("role IN ('editor', 'viewer')", name="ck_invitations_role"),
+        Index("ix_invitations_workspace", "workspace_id", "created_at"),
+        Index("ix_invitations_email", "email"),
+    )
+
+
+class RateLimitCounter(Base):
+    """Fixed-window attempt counter, used when Redis is unavailable so limits still hold."""
+
+    __tablename__ = "rate_limit_counters"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False)
+    reset_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("ix_rate_limit_counters_reset_at", "reset_at"),)
+
+
 class Store(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "stores"
 
@@ -132,9 +170,14 @@ class Store(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     data_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Optimistic locking for user edits (name, timezone): a PATCH must name the version it read,
+    # and the update only applies while the row still has it. Imports bump data_version, not this.
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "id", name="uq_stores_workspace_id"),
+        CheckConstraint("version >= 1", name="ck_stores_version_positive"),
         CheckConstraint("length(currency) = 3", name="ck_stores_currency_len"),
         CheckConstraint("data_version >= 0", name="ck_stores_data_version_nonneg"),
         Index("ix_stores_workspace_id", "workspace_id"),

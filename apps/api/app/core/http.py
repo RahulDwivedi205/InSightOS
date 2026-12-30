@@ -13,3 +13,31 @@ def client_ip(request: Request, settings: Settings) -> str:
             return forwarded
     # Behind a proxy, run uvicorn with --proxy-headers so this is the real client address.
     return request.client.host if request.client else "unknown"
+
+
+def etag_for(*parts: object) -> str:
+    return '"' + "-".join(str(p) for p in parts) + '"'
+
+
+def not_modified(request: Request, etag: str) -> bool:
+    """Whether the client's If-None-Match already names this representation."""
+    header = request.headers.get("if-none-match", "")
+    if not header:
+        return False
+    if header.strip() == "*":
+        return True
+    return etag in {tag.strip().removeprefix("W/") for tag in header.split(",")}
+
+
+def if_match_version(request: Request) -> int | None:
+    """The version in an If-Match header ("3", "v3" or W/"3"), or None if absent."""
+    header = request.headers.get("if-match")
+    if not header:
+        return None
+    tag = header.strip().removeprefix("W/").strip('"').removeprefix("v")
+    try:
+        return int(tag)
+    except ValueError:
+        from app.core.errors import AppError
+
+        raise AppError(400, "invalid_if_match", "If-Match must be the store version, e.g. \"3\".") from None
