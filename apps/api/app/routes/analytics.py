@@ -1,3 +1,6 @@
+"""Store analytics reads. KPI, time-series and ranking answers are cached by the store's
+data_version (app.services.read_cache): ETag/304 for clients, Redis on the server."""
+
 import csv
 import io
 from datetime import date
@@ -10,12 +13,21 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import AuthenticatedUser, get_current_user
 from app.auth.tenant import verify_store_access
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
-from app.models import Store
 from app.services.metrics.queries import escape_csv_cell, get_kpis, get_timeseries, rank_products
+from app.services.read_cache import cached_read
+from app.services.workspaces import get_store
 
 router = APIRouter(tags=["analytics"])
+
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+Db = Annotated[Session, Depends(get_db)]
+LiveSettings = Annotated[Settings, Depends(get_settings)]
+Start = Annotated[date, Query(description="First day, inclusive.")]
+End = Annotated[date, Query(description="Day after the last, exclusive.")]
+Category = Annotated[str | None, Query(max_length=128)]
 
 
 def _validate_date_range(start: date, end: date) -> None:
@@ -29,60 +41,42 @@ def _validate_date_range(start: date, end: date) -> None:
 
 @router.get("/stores/{store_id}/kpis")
 def store_kpis(
-    store_id: UUID,
-    request: Request,
-    start: Annotated[date, Query()],
-    end: Annotated[date, Query()],
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-    category: Annotated[str | None, Query()] = None,
-) -> dict:
+    store_id: UUID, request: Request, start: Start, end: End, user: CurrentUser, db: Db,
+    settings: LiveSettings, category: Category = None,
+) -> Response:
     _validate_date_range(start, end)
     verify_store_access(db, user.user_id, store_id, min_role="viewer")
-    store = db.get(Store, store_id)
-    assert store is not None
-    res = get_kpis(db, store, start, end, category=category)
-    res["request_id"] = getattr(request.state, "request_id", "unknown")
-    return res
+    store = get_store(db, store_id)
+    params = {"start": start, "end": end, "category": category}
+    return cached_read(request, settings, store, "kpis", params,
+                       lambda: get_kpis(db, store, start, end, category=category))
 
 
 @router.get("/stores/{store_id}/timeseries")
 def store_timeseries(
-    store_id: UUID,
-    request: Request,
-    start: Annotated[date, Query()],
-    end: Annotated[date, Query()],
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-    category: Annotated[str | None, Query()] = None,
-) -> dict:
+    store_id: UUID, request: Request, start: Start, end: End, user: CurrentUser, db: Db,
+    settings: LiveSettings, category: Category = None,
+) -> Response:
     _validate_date_range(start, end)
     verify_store_access(db, user.user_id, store_id, min_role="viewer")
-    store = db.get(Store, store_id)
-    assert store is not None
-    res = get_timeseries(db, store, start, end, category=category)
-    res["request_id"] = getattr(request.state, "request_id", "unknown")
-    return res
+    store = get_store(db, store_id)
+    params = {"start": start, "end": end, "category": category}
+    return cached_read(request, settings, store, "timeseries", params,
+                       lambda: get_timeseries(db, store, start, end, category=category))
 
 
 @router.get("/stores/{store_id}/products/rank")
 def store_products_rank(
-    store_id: UUID,
-    request: Request,
-    start: Annotated[date, Query()],
-    end: Annotated[date, Query()],
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    db: Annotated[Session, Depends(get_db)],
-    category: Annotated[str | None, Query()] = None,
+    store_id: UUID, request: Request, start: Start, end: End, user: CurrentUser, db: Db,
+    settings: LiveSettings, category: Category = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-) -> dict:
+) -> Response:
     _validate_date_range(start, end)
     verify_store_access(db, user.user_id, store_id, min_role="viewer")
-    store = db.get(Store, store_id)
-    assert store is not None
-    res = rank_products(db, store, start, end, category=category, limit=limit)
-    res["request_id"] = getattr(request.state, "request_id", "unknown")
-    return res
+    store = get_store(db, store_id)
+    params = {"start": start, "end": end, "category": category, "limit": limit}
+    return cached_read(request, settings, store, "products_rank", params,
+                       lambda: rank_products(db, store, start, end, category=category, limit=limit))
 
 
 @router.get("/stores/{store_id}/exports")
@@ -96,8 +90,7 @@ def export_store_metrics_csv(
 ) -> Response:
     _validate_date_range(start, end)
     verify_store_access(db, user.user_id, store_id, min_role="viewer")
-    store = db.get(Store, store_id)
-    assert store is not None
+    store = get_store(db, store_id)
 
     ts = get_timeseries(db, store, start, end, category=category)
     buf = io.StringIO()

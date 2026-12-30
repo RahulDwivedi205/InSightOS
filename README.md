@@ -2,14 +2,20 @@
 
 Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into verified dashboards, demand forecasts, anomaly alerts, and grounded conversational insights.
 
+**Live:** web app <https://in-sight-os.vercel.app> · API <https://insightos-api-navy.vercel.app/api/v1/health>
+(readiness: [`/api/v1/ready`](https://insightos-api-navy.vercel.app/api/v1/ready)). Sign up with any email
+address, or open the onboarding page and load the demo store.
+
 ## Architecture
 - **Frontend**: `apps/web` (Next.js, TypeScript, Tailwind CSS)
-- **API**: `apps/api` (Python FastAPI, Pydantic, SQLAlchemy, Alembic)
+- **API**: `apps/api` (Python FastAPI, Pydantic, SQLAlchemy, Alembic). Routes (`app/routes`)
+  check access and speak HTTP; database work lives in services (`app/services`, `app/auth/service.py`)
 - **Worker**: `worker/` (Redis + RQ background ETL, aggregates, ML training/scoring)
 - **ML**: `ml/` (Point-in-time features, seasonal baselines, XGBoost, Isolation Forest)
 - **Infra**: `infra/docker/compose.yaml` (PostgreSQL 16 + Redis 7)
 
 Diagram and request flow: [docs/architecture.md](docs/architecture.md).
+Database tables and relationships (ER diagram, tenancy): [docs/data-model.md](docs/data-model.md).
 
 ## Quickstart (Local)
 
@@ -68,9 +74,43 @@ docker compose -f infra/docker/compose.yaml --profile app up -d --build
 ```
 
 Starts Postgres, Redis, a one-shot `migrate` service (migrations + least-privilege `insightos_app` role),
-the API on port 8000 and the worker. API and worker share the `uploads` volume and connect as
+the API on port 8000, the worker and the web app at http://localhost:3000 (`apps/web/Dockerfile`,
+a standalone Next.js build). API and worker share the `uploads` volume and connect as
 `insightos_app`, which cannot bypass row-level security. Change that role's password
 (`infra/docker/init-app-role.sql`, `APP_DATABASE_URL`) before any shared deployment.
+
+The browser calls the API directly, so the API address is baked into the web image at build time:
+set `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000/api/v1`) before building if the API
+is elsewhere, and add the web app's origin to `API_CORS_ORIGINS` if you change `WEB_PORT` (default 3000).
+
+## API conventions
+
+Interactive docs at `/api/v1/docs` outside production; the OpenAPI schema is always at `/api/v1/openapi.json`.
+
+- **Errors** have one shape everywhere, including validation errors (422), unknown routes and
+  server errors: `{"code", "message", "request_id", "details"}`. `request_id` matches the
+  `X-Request-ID` response header and the request's log line.
+- **Lists are paginated** with cursors: `?limit=` (1–100, default 50) and `?cursor=`; responses
+  are `{"items": [...], "next_cursor": "..." | null}`. Workspaces, stores, members, invitations,
+  imports, jobs, alerts, chat sessions and messages.
+- **Optimistic locking:** `GET /stores/{id}` returns the store's `version` (and an `ETag`). A
+  `PATCH /stores/{id}` must send it back (`"version"` in the body or `If-Match`); if someone else
+  saved first the API answers `409 edit_conflict` with the current store in `details.current`
+  instead of overwriting their change. No version at all is `428`.
+- **Cached reads:** KPI, time-series and product-ranking answers are cached per store
+  `data_version` (Redis, or process memory while Redis is down) and carry an `ETag`;
+  `If-None-Match` returns `304`. `X-Cache: HIT|MISS` says whether the cache answered. Any import,
+  import deletion or timezone change bumps `data_version`, so stale answers are never served.
+- **Rate limits:** sign-in (per address and per email), analyst questions (per user) and the
+  whole API (`API_RATE_LIMIT_PER_MINUTE` per client address, default 300) answer `429` with
+  `Retry-After`. Counters live in Redis and move to Postgres while Redis is unreachable; if
+  neither can count, requests are refused rather than let through.
+- **Request logs:** one JSON line per request on stdout (method, path, status, duration,
+  request id, client address, cache), which Vercel, Render and Docker all collect.
+- **Roles:** `owner` > `editor` > `viewer` per workspace. Owners invite by email
+  (`POST /workspaces/{id}/invitations`, the response also has the `accept_url` to share if email
+  isn't configured), change roles and remove members; the invitee accepts at `/invite` with an
+  account for that address (`POST /invitations/accept`). A workspace always keeps an owner.
 
 ## Background jobs
 

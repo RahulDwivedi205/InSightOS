@@ -59,7 +59,7 @@ def test_end_to_end_journey_and_audited_deletion(client):
     # 7. Update store timezone
     patch_st = client.patch(
         f"/api/v1/stores/{store_id}",
-        json={"timezone": "UTC"},
+        json={"timezone": "UTC", "version": 1},
         headers=headers,
     )
     assert patch_st.status_code == 200

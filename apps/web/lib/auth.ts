@@ -1,4 +1,4 @@
-import { API_BASE_URL, ApiError, apiRequest, readError, type Store, type Workspace } from "./api";
+import { API_BASE_URL, ApiError, apiListAll, apiRequest, readError, type Store, type Workspace } from "./api";
 import { clearSession, readRefreshToken, readStoreId, saveStoreId, saveTokens, type TokenPair } from "./session";
 
 export interface AuthUser {
@@ -49,9 +49,9 @@ export async function resetPassword(token: string, newPassword: string): Promise
 export async function restoreStore(token: string): Promise<void> {
   if (readStoreId()) return;
   try {
-    const workspaces = await apiRequest<Workspace[]>("/workspaces", token);
+    const workspaces = await apiListAll<Workspace>("/workspaces", token);
     for (const workspace of workspaces) {
-      const stores = await apiRequest<Store[]>(`/workspaces/${workspace.id}/stores`, token);
+      const stores = await apiListAll<Store>(`/workspaces/${workspace.id}/stores`, token, {}, 1);
       if (stores.length > 0) {
         if (!readStoreId()) saveStoreId(stores[0].id);
         return;
@@ -73,6 +73,15 @@ export async function fetchMe(token: string, signal?: AbortSignal): Promise<Auth
 export async function resendVerification(token: string): Promise<void> {
   await apiRequest("/auth/email/resend-verification", token, { method: "POST" });
 }
+
+const PENDING_INVITE = "insightos_pending_invite";
+
+/** An invitation opened while signed out, kept for this tab until the user logs in or signs up. */
+export const pendingInvite = {
+  read: () => (typeof window === "undefined" ? "" : window.sessionStorage.getItem(PENDING_INVITE) ?? ""),
+  save: (token: string) => window.sessionStorage.setItem(PENDING_INVITE, token),
+  clear: () => window.sessionStorage.removeItem(PENDING_INVITE),
+};
 
 /** The single-use token from an emailed link (it travels in the URL fragment, never to a server). */
 export function tokenFromLink(): string {

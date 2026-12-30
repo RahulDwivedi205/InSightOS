@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiRequest, type ImportRecord, type Store, type Workspace } from "@/lib/api";
+import { apiListAll, apiRequest, type ImportRecord, type Store, type Workspace } from "@/lib/api";
 import { saveStoreId, useSession } from "@/lib/session";
 import { useAction } from "@/lib/use-action";
 import { useQuery } from "@/lib/use-query";
@@ -12,7 +12,7 @@ export function useOnboarding() {
   const [demo, setDemo] = useState<ImportRecord | null>(null);
 
   const list = useQuery<Workspace[]>(token ? `${token}|workspaces` : null, (signal) =>
-    apiRequest("/workspaces", token, { signal })
+    apiListAll<Workspace>("/workspaces", token, { signal })
   );
   const saved = useQuery<Store>(token && storeId ? `${token}|${storeId}` : null, (signal) =>
     apiRequest(`/stores/${storeId}`, token, { signal })

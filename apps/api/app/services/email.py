@@ -1,4 +1,4 @@
-"""Outgoing email: password reset and address verification.
+"""Outgoing email: password reset, address verification and workspace invitations.
 
 Backends:
   resend   sends through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email).
@@ -70,6 +70,20 @@ def verification_message(to: str, link: str) -> EmailMessage:
         subject="Confirm your email for InsightOS",
         text=f"{intro}\n\nConfirm your email: {link}\n\n{footer}\n",
         html=_layout("Confirm your email", intro, "Confirm email", link, footer),
+    )
+
+
+def invitation_message(to: str, link: str, inviter: str, workspace: str, role: str) -> EmailMessage:
+    intro = (
+        f"{inviter} invited you to the InsightOS workspace \u201c{workspace}\u201d as {role}. "
+        "Log in or sign up with this email address, then open the link. It works for 7 days."
+    )
+    footer = "If you weren't expecting this, ignore this email."
+    return EmailMessage(
+        to=to,
+        subject=f"You're invited to {workspace} on InsightOS",
+        text=f"{intro}\n\nAccept the invitation: {link}\n\n{footer}\n",
+        html=_layout(f"Join {workspace}", intro, "Accept invitation", link, footer),
     )
 
 

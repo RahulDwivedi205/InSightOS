@@ -47,7 +47,7 @@ def test_cross_tenant_isolation_and_role_enforcement(client):
     assert store_resp.json()["currency"] == "INR"
 
     # User B cannot see User A's workspace or store (404 avoids existence leakage)
-    assert test_client.get("/api/v1/workspaces", headers=headers_b).json() == []
+    assert test_client.get("/api/v1/workspaces", headers=headers_b).json() == {"items": [], "next_cursor": None}
     assert test_client.get(f"/api/v1/stores/{store_id}", headers=headers_b).status_code == 404
     assert (
         test_client.post(
@@ -131,6 +131,6 @@ def test_list_workspace_stores_is_member_only(api):
 
     res = api.get(f"/api/v1/workspaces/{ws}/stores", headers=owner)
     assert res.status_code == 200
-    assert [s["id"] for s in res.json()] == [first, second]  # oldest first
+    assert [s["id"] for s in res.json()["items"]] == [first, second]  # oldest first
 
     assert api.get(f"/api/v1/workspaces/{ws}/stores", headers=other).status_code == 404

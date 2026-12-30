@@ -73,6 +73,12 @@ machine only; it is never set on Vercel.
 
 ## 3. Redis: Upstash
 
+Recommended, not required. Without Redis the API still enforces every rate limit (counters move
+to the `rate_limit_counters` table in Postgres) and caches analytics answers in each function's
+memory; `/api/v1/ready` then reports `"redis": "error", "rate_limits": "database"` and stays
+ready. With Upstash, limits and cached answers are shared by all instances and cost no database
+round trip.
+
 Vercel dashboard → **Storage** → create an **Upstash** Redis database in the same region.
 Copy its Redis URL (it starts with `rediss://`, with TLS); this is `REDIS_URL`.
 

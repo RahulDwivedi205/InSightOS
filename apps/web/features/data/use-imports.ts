@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiRequest, type ImportRecord } from "@/lib/api";
+import { apiRequest, type ImportRecord, type Page } from "@/lib/api";
 import { waitForJob, type ImportJob } from "@/lib/jobs";
 import { useSession } from "@/lib/session";
 import { useAction } from "@/lib/use-action";
@@ -40,8 +40,8 @@ async function uploadFile(importId: string, kind: FileKind, file: File, token: s
 export function useImportHistory() {
   const { token, storeId } = useSession();
   const path = token && UUID.test(storeId) ? `/stores/${storeId}/imports` : null;
-  return useQuery<ImportRecord[]>(path && `${token}|${path}`, (signal) =>
-    apiRequest(path!, token, { signal })
+  return useQuery<ImportRecord[]>(path && `${token}|${path}`, async (signal) =>
+    (await apiRequest<Page<ImportRecord>>(`${path}?limit=100`, token, { signal })).items
   );
 }
 

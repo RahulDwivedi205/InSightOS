@@ -3,7 +3,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import AuthenticatedUser, get_current_user
@@ -11,8 +10,8 @@ from app.auth.tenant import verify_store_access
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
-from app.jobs.service import create_job, dispatch, find_active_job, serialize_job
-from app.models import Forecast, ModelRun
+from app.jobs.service import request_job
+from app.services.forecasts.service import latest_forecast
 
 router = APIRouter(tags=["forecasts"])
 
@@ -46,21 +45,10 @@ def create_forecast_run(
         "scope_type": payload.scope_type,
         "scope_key": payload.scope_key,
     }
-    active = find_active_job(db, store_id, "forecast.run", **job_payload)
-    if active is not None:
-        return serialize_job(active)
-
-    job = create_job(
-        db,
-        workspace_id=ctx.workspace_id,
-        store_id=store_id,
-        job_type="forecast.run",
-        payload={**job_payload, "requested_by": user.user_id},
+    return request_job(
+        db, settings, workspace_id=ctx.workspace_id, store_id=store_id, job_type="forecast.run",
+        match=job_payload, extra={"requested_by": user.user_id},
     )
-    db.commit()
-    dispatch(db, job, settings)
-    db.refresh(job)
-    return serialize_job(job)
 
 
 @router.get("/stores/{store_id}/forecasts")
@@ -73,60 +61,4 @@ def get_latest_forecast(
 ) -> dict:
     verify_store_access(db, user.user_id, store_id, min_role="viewer")
 
-    runs = (
-        db.execute(
-            select(ModelRun)
-            .where(
-                ModelRun.store_id == store_id,
-                ModelRun.task == "demand_forecast",
-                ModelRun.status == "succeeded",
-            )
-            .order_by(ModelRun.created_at.desc())
-        )
-        .scalars()
-        .all()
-    )
-
-    for run in runs:
-        points = (
-            db.execute(
-                select(Forecast)
-                .where(
-                    Forecast.run_id == run.id,
-                    Forecast.scope_type == scope_type,
-                    Forecast.scope_key == scope_key,
-                )
-                .order_by(Forecast.forecast_date.asc())
-            )
-            .scalars()
-            .all()
-        )
-        # A run without points (insufficient data) answers only for the scope it was made for.
-        same_scope = (run.metrics or {}).get("scope_type") == scope_type and (
-            run.metrics or {}
-        ).get("scope_key") == scope_key
-        if points or (run.algorithm == "insufficient_data" and same_scope):
-            return {
-                "run_id": str(run.id),
-                "algorithm": run.algorithm,
-                "version": run.version,
-                "cutoff_date": run.cutoff_date.isoformat(),
-                "data_version": run.data_version,
-                "metrics": run.metrics,
-                "points": [
-                    {
-                        "forecast_date": p.forecast_date.isoformat(),
-                        "point_units": p.point_units,
-                        "lower_units": p.lower_units,
-                        "upper_units": p.upper_units,
-                    }
-                    for p in points
-                ],
-            }
-
-    return {
-        "run_id": None,
-        "algorithm": None,
-        "metrics": {},
-        "points": [],
-    }
+    return latest_forecast(db, store_id, scope_type, scope_key)
