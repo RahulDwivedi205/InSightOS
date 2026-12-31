@@ -6,6 +6,9 @@ export interface AuthUser {
   email: string | null;
   display_name: string | null;
   email_verified: boolean;
+  /** Live-demo visitors: read-only, no email, signed out when guest_expires_at passes. */
+  is_guest?: boolean;
+  guest_expires_at?: string | null;
 }
 
 interface TokensResponse extends TokenPair {
@@ -98,6 +101,20 @@ export async function authenticate(mode: "signin" | "signup", email: string, pas
   saveTokens(tokens);
   if (mode === "signin") await restoreStore(tokens.access_token);
   return tokens.user;
+}
+
+interface GuestResponse extends TokensResponse {
+  store_id: string;
+  workspace_id: string;
+  expires_at: string;
+}
+
+/** Opens the synthetic demo store as a read-only guest: no account, ends after two hours. */
+export async function startGuestDemo(): Promise<GuestResponse> {
+  const tokens = await postJson<GuestResponse>("/auth/guest", {});
+  saveTokens(tokens);
+  saveStoreId(tokens.store_id);
+  return tokens;
 }
 
 /** Ends this browser's session on the server too, so a copied refresh token stops working. */

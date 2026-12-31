@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { HeatField } from "@/components/graphics/heat-field";
 import { TillRoll } from "@/components/graphics/till-roll";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SweepLink } from "@/components/ui";
 import { DEMO_LINES } from "@/lib/demo-store";
+import { TryDemoButton } from "@/features/demo/try-demo";
 
 export function Hero({ apiStatus }: { apiStatus: string | null }) {
   return (
@@ -30,9 +30,7 @@ export function Hero({ apiStatus }: { apiStatus: string | null }) {
               <SweepLink href="/onboarding" tone="dark">
                 Get started
               </SweepLink>
-              <Link href="/dashboard" className="text-[16px] font-semibold underline decoration-2 underline-offset-[6px] hover:decoration-4">
-                Open the dashboard
-              </Link>
+              <TryDemoButton className="text-[16px] font-semibold underline decoration-2 underline-offset-[6px] hover:decoration-4" />
             </div>
             <p className="mt-6 text-[14px] font-medium">
               {apiStatus ? `API connected (${apiStatus})` : "API offline (start FastAPI on :8000)"}

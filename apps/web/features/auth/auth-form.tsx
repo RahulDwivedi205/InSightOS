@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { TryDemoButton } from "@/features/demo/try-demo";
 import { useRouter } from "next/navigation";
 import { Notice, SweepButton, TextField } from "@/components/ui";
 import { pendingInvite } from "@/lib/auth";
@@ -57,6 +58,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         <Link href={text.href} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4 hover:text-signal">
           {text.other}
         </Link>
+      </p>
+      <p className="mt-3 text-[15px] text-smoke">
+        Just looking?{" "}
+        <TryDemoButton className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4 hover:text-signal">
+          Try the live demo
+        </TryDemoButton>
       </p>
       {devTokenAllowed && (
         <details className="mt-8 border-t border-line pt-5">

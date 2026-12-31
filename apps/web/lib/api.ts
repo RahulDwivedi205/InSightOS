@@ -14,6 +14,8 @@ export interface Workspace {
   name: string;
   role: string;
   created_at: string;
+  /** The shared synthetic demo workspace (guests see it read-only). */
+  is_demo?: boolean;
 }
 
 export interface Store {

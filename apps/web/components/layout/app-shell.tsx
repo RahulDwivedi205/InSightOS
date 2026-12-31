@@ -7,7 +7,9 @@ import { LogOut, Menu, Store as StoreIcon, X } from "lucide-react";
 import { fetchApiHealth } from "@/lib/api";
 import { logOut, restoreStore } from "@/lib/auth";
 import { useSession } from "@/lib/session";
+import { useMe } from "@/lib/use-me";
 import { NAV_LINKS } from "./nav-links";
+import { DemoNotice } from "./demo-notice";
 import { VerifyEmailNotice } from "./verify-email-notice";
 import { Logo } from "@/components/ui";
 
@@ -48,6 +50,7 @@ function LogOutButton() {
 }
 
 function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  const guest = Boolean(useMe()?.is_guest);
   return (
     <div className="flex h-full flex-col py-6 pr-10 pl-4 text-white">
       <Link href="/" className="px-3" onClick={onNavigate} aria-label="InsightOS home">
@@ -73,6 +76,7 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
         })}
       </nav>
       <div className="mt-auto space-y-5 pt-8">
+        {!guest && (
         <Link
           href="/onboarding"
           onClick={onNavigate}
@@ -84,6 +88,7 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
           <StoreIcon className="h-[17px] w-[17px]" aria-hidden="true" />
           Store setup
         </Link>
+        )}
         <LogOutButton />
         <ApiStatus />
       </div>
@@ -159,6 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <main className="mx-auto max-w-[1320px] space-y-6 px-4 pt-6 pb-24 sm:px-7 lg:pt-8 lg:pl-4">
+        <DemoNotice />
         <VerifyEmailNotice />
         {children}
       </main>
