@@ -6,19 +6,21 @@ Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into ve
 (readiness: [`/api/v1/ready`](https://insightos-api-navy.vercel.app/api/v1/ready)).
 **Try the live demo** on the homepage: one click opens a read-only guest visit (2 hours) to a
 synthetic store with 18 months of orders. No sign-up; the data is generated, not a real merchant's.
+The demo is read-only on screen as well as in the API: uploads, forecast runs, alert actions and
+settings are replaced by a short note, and forecasts show the run precomputed when the demo was built.
 Or sign up with any email address and import your own CSVs.
 
 ## What it does
 
 | Screen | What it shows |
 |---|---|
-| Dashboard | Net sales, orders, AOV, units with period comparison; daily trend; top products |
-| Insights | Ranked observations about the last 28 days (what changed, where, suggested next step) |
-| Analytics | Overview, revenue (by category, discounts, refunds, profit), customers (new vs returning, cohorts, value), products (Pareto, growth, returns), orders (basket sizes, regions, status mix); filters, comparisons, CSV export |
-| Sales report | The analytics figures laid out for print / Save as PDF (same API calls, so it matches the screen) |
+| Dashboard | Net sales, orders, AOV, units with period comparison; daily trend; top products; 7/30/90-day quick ranges ending on the store's latest order date |
+| Insights | Ranked observations about the last 28 days (what changed, where, suggested next step); "See the figures" opens Analytics on the insight's exact section, period, comparison and filters |
+| Analytics | Overview, revenue (headline with change, by category, discounts, refunds, profit), customers (new vs returning, cohorts, value), products (Pareto, growth, returns), orders (basket sizes, regions, status mix); filters, comparisons, quick ranges, CSV export. The section and filters live in the address, so a refresh or a shared link shows the same figures |
+| Sales report | The analytics figures laid out for print / Save as PDF (same API calls, so it matches the screen). The header lists the active filters, every section uses them, category totals are shown, and the one wider comparison (share of all categories / regions) is labelled |
 | Customers | Rule segments vs K-Means, churn model metrics, scored customers with risk factors, products bought together |
 | Inventory | Days of cover, safety stock, reorder point and order quantity per product |
-| Forecasts | 14-day demand forecast per store, category and SKU, champion chosen on a locked test window |
+| Forecasts | 7, 14 or 30-day demand forecast per store, category and SKU, champion chosen on a locked test window. Model eligibility and the 80% interval's calibration are shown separately (calibrated only when the model says so and every day has both bounds), and the saved run's horizon is told apart from the one picked for the next run |
 | Alerts | Unusual sales days and rate changes (cancellations, refunds, order volume) with contributors and steps to check |
 | AI Analyst | Questions in plain English, answered only from read-only tools; every number checked |
 | Models | Every model's recorded evaluation for the store and the run history |
@@ -70,6 +72,13 @@ Database tables and relationships (ER diagram, tenancy): [docs/data-model.md](do
    npm install
    npm run dev
    ```
+6. Run the checks CI runs:
+   ```bash
+   cd apps/api && ruff check . && pytest          # API (Postgres RLS tests need the database at head)
+   cd apps/web && npm run typecheck && npm test && npm run build
+   ```
+   Regression tests for the analytics, insight-link, report, forecast-calibration, date-preset and
+   guest fixes: `apps/api/tests/test_qa_regressions.py` and `apps/web/tests/qa-regressions.test.tsx`.
 
 ## Deploying
 
@@ -121,10 +130,19 @@ Interactive docs at `/api/v1/docs` outside production; the OpenAPI schema is alw
   `PATCH /stores/{id}` must send it back (`"version"` in the body or `If-Match`); if someone else
   saved first the API answers `409 edit_conflict` with the current store in `details.current`
   instead of overwriting their change. No version at all is `428`.
-- **Cached reads:** KPI, time-series and product-ranking answers are cached per store
-  `data_version` (Redis, or process memory while Redis is down) and carry an `ETag`;
+- **Cached reads:** KPI, time-series, product-ranking, analytics and data-range answers are cached
+  per store `data_version` (Redis, or process memory while Redis is down) and carry an `ETag`;
   `If-None-Match` returns `304`. `X-Cache: HIT|MISS` says whether the cache answered. Any import,
-  import deletion or timezone change bumps `data_version`, so stale answers are never served.
+  import deletion or timezone change bumps `data_version`, so stale answers are never served; a
+  cache schema version in the key and ETag keeps a new release from serving an older one's answers.
+- **Analytics:** `GET /stores/{id}/analytics/{section}` (`overview`, `revenue`, `customers`,
+  `products`, `orders`) takes `start`, `end` (exclusive), `category`, `region`, `compare`
+  (`previous`, `yoy`, `none`) and `granularity`. Each answer names its `section`, and every
+  breakdown follows the same filters as the headline, so category, region and period rows add up
+  to it; `share_of_net` is the labelled exception (share of all categories or regions).
+  `GET /stores/{id}/data-range` gives the first and last days with orders, which the screens use
+  to anchor their date presets. Each insight's `evidence` carries the section, period and
+  comparison that reproduce its figures.
 - **Rate limits:** sign-in (per address and per email), analyst questions (per user) and the
   whole API (`API_RATE_LIMIT_PER_MINUTE` per client address, default 300) answer `429` with
   `Retry-After`. Counters live in Redis and move to Postgres while Redis is unreachable; if
@@ -155,7 +173,8 @@ a generated store (seed 20261231, 2025-06-28 to 2026-12-27, about 50,000 orders 
 customers) with festivals, promotions, stock levels, costs, regions and labelled planted events
 (an outage, a viral product, a cancellation spike, a refund spike, a stockout, a recent drop) used
 to grade the models. `--reset` rebuilds it. Guests (`POST /auth/guest`) get a viewer membership
-and are deleted with their sessions after 2 hours by the daily retention job.
+and are deleted with their sessions after 2 hours by the daily retention job. The data ends on
+2026-12-27, so the dashboard and analytics open on the 30 days to that date rather than to today.
 
 Jobs retry transient failures up to 3 attempts (15s/60s backoff); validation errors fail immediately.
 Queue messages carry only `(job_id, workspace_id)`: the worker re-reads everything under RLS.
