@@ -17,7 +17,13 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.services.analytics import sections
-from app.services.metrics.queries import escape_csv_cell, get_kpis, get_timeseries, rank_products
+from app.services.metrics.queries import (
+    escape_csv_cell,
+    get_data_range,
+    get_kpis,
+    get_timeseries,
+    rank_products,
+)
 from app.services.read_cache import cached_read
 from app.services.workspaces import get_store
 
@@ -38,6 +44,14 @@ def _validate_date_range(start: date, end: date) -> None:
             code="invalid_date_range",
             message="'end' must be strictly after 'start' (end is exclusive).",
         )
+
+
+@router.get("/stores/{store_id}/data-range")
+def store_data_range(store_id: UUID, request: Request, user: CurrentUser, db: Db, settings: LiveSettings) -> Response:
+    """The first and last days with eligible orders (store-local dates), or nulls before any."""
+    verify_store_access(db, user.user_id, store_id, min_role="viewer")
+    store = get_store(db, store_id)
+    return cached_read(request, settings, store, "data_range", {}, lambda: get_data_range(db, store))
 
 
 @router.get("/stores/{store_id}/kpis")

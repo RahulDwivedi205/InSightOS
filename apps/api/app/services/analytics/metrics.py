@@ -380,9 +380,15 @@ def pareto(f: StoreFacts, s: Scope) -> dict[str, Any]:
 
 
 def category_table(f: StoreFacts, s: Scope, prev: Scope | None) -> list[dict[str, Any]]:
+    """Net sales by category under the same filters as the headline figures: with a category
+    filter only that category's row, with a region filter only that region's sales, so the rows
+    add up to the scope's net sales. `share_of_net` is the deliberately broader comparison: the
+    share of all categories' net sales in the period (and region)."""
     rows = []
     store_net = totals(f, Scope(s.start, s.end_exclusive, None, s.region))["net_sales_minor"]
     for c in f.categories:
+        if s.category and c != s.category:
+            continue
         cur = totals(f, Scope(s.start, s.end_exclusive, c, s.region))
         before = totals(f, Scope(prev.start, prev.end_exclusive, c, prev.region)) if prev else None
         if cur["units"] == 0 and (before is None or before["units"] == 0):
@@ -404,6 +410,9 @@ def category_table(f: StoreFacts, s: Scope, prev: Scope | None) -> list[dict[str
 
 
 def region_table(f: StoreFacts, s: Scope) -> list[dict[str, Any]]:
+    """Sales by region under the same filters as the headline figures: with a region filter only
+    that region's row. `share_of_net` is the deliberately broader comparison: the share of all
+    regions' net sales in the period (and category)."""
     if not f.has_regions:
         return []
     rows = []
@@ -417,6 +426,8 @@ def region_table(f: StoreFacts, s: Scope) -> list[dict[str, Any]]:
     total = sum(r["net_sales_minor"] for r in rows)
     for r in rows:
         r["share_of_net"] = ratio(r["net_sales_minor"], total)
+    if s.region:
+        rows = [r for r in rows if r["region"] == s.region]
     rows.sort(key=lambda r: -r["net_sales_minor"])
     return rows
 

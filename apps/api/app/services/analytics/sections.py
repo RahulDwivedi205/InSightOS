@@ -20,6 +20,8 @@ from app.services.analytics import metrics as m
 from app.services.analytics.facts import StoreFacts, get_facts
 
 SECTIONS = ("overview", "revenue", "customers", "products", "orders")
+REVENUE_KEYS = ("net_sales_minor", "gross_sales_minor", "discount_minor", "refunded_minor", "orders", "units",
+                "aov_minor")
 OVERVIEW_KEYS = (
     "net_sales_minor", "gross_sales_minor", "orders", "units", "aov_minor", "customers", "new_customers",
     "returning_customers", "repeat_purchase_rate", "refund_rate", "return_rate", "cancellation_rate",
@@ -41,10 +43,11 @@ def _limitations(f: StoreFacts) -> list[str]:
     return out
 
 
-def _context(f: StoreFacts, scope: m.Scope, compare: str) -> dict[str, Any]:
+def _context(f: StoreFacts, scope: m.Scope, compare: str, section: str) -> dict[str, Any]:
     rng = f.day_range()
     prev = scope.shifted(compare)
     return {
+        "section": section,
         "store_id": str(f.store_id),
         "data_version": f.data_version,
         "currency": f.currency,
@@ -65,7 +68,7 @@ def overview(f: StoreFacts, scope: m.Scope, compare: str) -> dict[str, Any]:
     cur = m.totals(f, scope)
     before = m.totals(f, prev) if prev else None
     return {
-        **_context(f, scope, compare),
+        **_context(f, scope, compare, "overview"),
         "metrics": cur,
         "previous": before,
         "changes": {k: m.change(cur[k], before[k]) for k in OVERVIEW_KEYS} if before else None,
@@ -76,8 +79,13 @@ def overview(f: StoreFacts, scope: m.Scope, compare: str) -> dict[str, Any]:
 def revenue(f: StoreFacts, scope: m.Scope, compare: str, granularity: str) -> dict[str, Any]:
     prev = scope.shifted(compare)
     cur = m.totals(f, scope)
+    before = m.totals(f, prev) if prev else None
     return {
-        **_context(f, scope, compare),
+        **_context(f, scope, compare, "revenue"),
+        # The headline the series and the category rows add up to, with its change (the figures
+        # an insight about revenue quotes, so its link lands on the same numbers).
+        "metrics": {k: cur[k] for k in REVENUE_KEYS},
+        "changes": {k: m.change(cur[k], before[k]) for k in REVENUE_KEYS} if before else None,
         "granularity": granularity,
         "series": m.series(f, scope, granularity),
         "previous_series": m.series(f, prev, granularity) if prev else None,
@@ -132,7 +140,7 @@ def customers(db: Session, store: Store, f: StoreFacts, scope: m.Scope, compare:
             key=lambda r: -r["customers"],
         )
     return {
-        **_context(f, scope, compare),
+        **_context(f, scope, compare, "customers"),
         "metrics": {k: cur[k] for k in (*keys, "identified_order_share")},
         "changes": {k: m.change(cur[k], before[k]) for k in keys} if before else None,
         "retention_rate": m.retention(f, scope, prev),
@@ -160,7 +168,7 @@ def products(
         key=lambda r: r["net_sales_minor"] - r["previous_net_sales_minor"],
     )[:10]
     return {
-        **_context(f, scope, compare),
+        **_context(f, scope, compare, "products"),
         "table": table,
         "by_category": m.category_table(f, scope, prev),
         "concentration": m.pareto(f, scope),
@@ -179,7 +187,7 @@ def orders(f: StoreFacts, scope: m.Scope, compare: str, granularity: str) -> dic
     keys = ("orders", "orders_placed", "canceled_orders", "cancellation_rate", "units_per_order",
             "lines_per_order", "refunded_order_rate", "aov_minor")
     return {
-        **_context(f, scope, compare),
+        **_context(f, scope, compare, "orders"),
         "metrics": {k: cur[k] for k in keys},
         "changes": {k: m.change(cur[k], before[k]) for k in keys} if before else None,
         "status": m.status_distribution(f, scope),

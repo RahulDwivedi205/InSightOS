@@ -37,6 +37,7 @@ def latest_forecast(db: Session, store_id: UUID, scope_type: str, scope_key: str
                 "algorithm": run.algorithm,
                 "version": run.version,
                 "cutoff_date": run.cutoff_date.isoformat(),
+                "created_at": run.created_at.isoformat() if run.created_at else None,
                 "data_version": run.data_version,
                 "metrics": run.metrics,
                 "points": [

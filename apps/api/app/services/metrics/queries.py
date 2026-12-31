@@ -2,7 +2,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import DailyMetric, Product, Refund, Store
@@ -36,6 +36,27 @@ def _scope_for_category(category: str | None) -> tuple[str, str]:
     if category and category.strip() and category.strip().lower() != "all":
         return ("category", category.strip())
     return ("store", "all")
+
+
+def get_data_range(db: Session, store: Store) -> dict[str, Any]:
+    """First and last store-local days with an eligible order, for the current data_version.
+    Screens anchor their date presets on `last`, so a store whose data stops before today
+    (the demo, an old export) opens on days that have orders."""
+    first, last = db.execute(
+        select(func.min(DailyMetric.date), func.max(DailyMetric.date)).where(
+            DailyMetric.store_id == store.id,
+            DailyMetric.data_version == store.data_version,
+            DailyMetric.scope_type == "store",
+            DailyMetric.scope_key == "all",
+            DailyMetric.order_count > 0,
+        )
+    ).one()
+    return {
+        "data_version": store.data_version,
+        "timezone": store.timezone,
+        "first": first.isoformat() if first else None,
+        "last": last.isoformat() if last else None,
+    }
 
 
 def get_kpis(

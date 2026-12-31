@@ -34,6 +34,10 @@ from app.models import Store
 
 logger = logging.getLogger("insightos.cache")
 
+# Bumped whenever a cached answer's shape changes, so entries and ETags written by an older
+# release are never served by a newer one (the data_version alone would still match).
+SCHEMA_VERSION = 2
+
 
 class _MemoryCache:
     def __init__(self, max_entries: int = 512) -> None:
@@ -115,14 +119,14 @@ def cached_read(
 ) -> Response:
     """Answer a store analytics read from cache when possible (see module docstring)."""
     fingerprint = _fingerprint(params)
-    etag = etag_for(endpoint, store.id, store.data_version, fingerprint)
+    etag = etag_for(endpoint, SCHEMA_VERSION, store.id, store.data_version, fingerprint)
     headers = {"ETag": etag, "Cache-Control": "private, max-age=60"}
     request_id = getattr(request.state, "request_id", "unknown")
     if not_modified(request, etag):
         return Response(status_code=304, headers={**headers, "X-Cache": "HIT"})
 
     ttl = settings.read_cache_ttl_seconds
-    key = f"read:v1:{store.id}:{store.data_version}:{endpoint}:{fingerprint}"
+    key = f"read:v{SCHEMA_VERSION}:{store.id}:{store.data_version}:{endpoint}:{fingerprint}"
     cache = get_read_cache(settings.redis_url) if ttl > 0 else None
     raw = cache.get(key) if cache else None
     if raw is not None:

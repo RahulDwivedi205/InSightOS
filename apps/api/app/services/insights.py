@@ -39,6 +39,13 @@ def _money(minor: float, currency: str) -> str:
     return f"{currency} {minor / 100:,.0f}"
 
 
+def _figures_link(section: str, scope: m.Scope, **extra: Any) -> dict[str, Any]:
+    """Where an insight's figures are on the analytics screen: the section, the exact period and
+    the comparison the rule used, so following the link reproduces the same numbers."""
+    return {"screen": f"analytics/{section}", "start": scope.start.isoformat(),
+            "end": scope.end_exclusive.isoformat(), "compare": "previous", **extra}
+
+
 def _insight(kind: str, priority: str, title: str, detail: str, figures: dict[str, Any], evidence: dict[str, Any],
              action: str | None = None, caveat: str | None = None) -> dict[str, Any]:
     return {"kind": kind, "priority": priority, "title": title, "detail": detail, "figures": figures,
@@ -72,8 +79,7 @@ def _revenue(f: StoreFacts, cur: m.Scope, prev: m.Scope, currency: str) -> list[
         {"net_sales_minor": a["net_sales_minor"], "previous_net_sales_minor": b["net_sales_minor"],
          "change_pct": round(pct * 100, 2), "orders": a["orders"], "previous_orders": b["orders"],
          "aov_minor": a["aov_minor"], "previous_aov_minor": b["aov_minor"], "driver_shares": drivers},
-        {"screen": "analytics/revenue", "start": cur.start.isoformat(), "end": cur.end_exclusive.isoformat(),
-         "compare": "previous"},
+        _figures_link("revenue", cur),
         None if up else "Check the categories below and the alerts list for the days the drop came from.",
     )]
 
@@ -97,8 +103,7 @@ def _categories(f: StoreFacts, cur: m.Scope, prev: m.Scope, currency: str) -> li
                 f"of {_money(store_delta, currency)}.",
                 {"category": r["category"], "delta_minor": delta, "share_of_change": round(share, 3),
                  "growth_pct": r["growth_pct"]},
-                {"screen": "analytics/products", "category": r["category"], "start": cur.start.isoformat(),
-                 "end": cur.end_exclusive.isoformat()},
+                _figures_link("revenue", cur, focus=r["category"]),
             ))
     return out[:3]
 
@@ -113,7 +118,7 @@ def _rates(f: StoreFacts, cur: m.Scope, prev: m.Scope) -> list[dict[str, Any]]:
             f"Cancellations rose to {_pct(ca)} of orders (from {_pct(cb)})",
             f"{a['canceled_orders']:,} of {a['orders_placed']:,} orders placed were canceled in the last 28 days.",
             {"cancellation_rate": ca, "previous_cancellation_rate": cb, "canceled_orders": a["canceled_orders"]},
-            {"screen": "analytics/orders", "start": cur.start.isoformat(), "end": cur.end_exclusive.isoformat()},
+            _figures_link("orders", cur),
             "Look at the cancellation alerts and the regions with the highest cancellation rate.",
         ))
     # Refunds: shift both windows back so their refunds have had time to arrive.
@@ -128,7 +133,8 @@ def _rates(f: StoreFacts, cur: m.Scope, prev: m.Scope) -> list[dict[str, Any]]:
             f"For sales from {(cur.start - lag).isoformat()} to {(cur.end_exclusive - lag - timedelta(days=1)).isoformat()}, "
             "compared with the 28 days before.",
             {"refund_rate": ra, "previous_refund_rate": rb},
-            {"screen": "analytics/products", "sort": "refunded"},
+            # The matured windows the rule compared, on the overview (store refund rate and change).
+            _figures_link("overview", m.Scope(cur.start - lag, cur.end_exclusive - lag)),
             "Sort products by refunds to find which items are coming back.",
             f"Uses sales at least {REFUND_MATURITY_DAYS} days old; newer sales have not had time to be refunded.",
         ))
@@ -148,7 +154,7 @@ def _customers(db: Session, store: Store, f: StoreFacts, cur: m.Scope, prev: m.S
                 f"New customers {'up' if pct > 0 else 'down'} {abs(pct) * 100:.0f}%",
                 f"{a['new_customers']:,} first-time buyers in the last 28 days vs {b['new_customers']:,} before.",
                 {"new_customers": a["new_customers"], "previous_new_customers": b["new_customers"]},
-                {"screen": "analytics/customers"},
+                _figures_link("customers", cur),
                 None if pct > 0 else "Review acquisition campaigns and first-order offers for the period.",
             ))
     seg = intelligence.latest_run(db, store, "customer_segmentation")
