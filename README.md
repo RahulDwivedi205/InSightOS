@@ -3,15 +3,38 @@
 Multi-tenant AI analytics platform that transforms e-commerce sales CSVs into verified dashboards, demand forecasts, anomaly alerts, and grounded conversational insights.
 
 **Live:** web app <https://in-sight-os.vercel.app> · API <https://insightos-api-navy.vercel.app/api/v1/health>
-(readiness: [`/api/v1/ready`](https://insightos-api-navy.vercel.app/api/v1/ready)). Sign up with any email
-address, or open the onboarding page and load the demo store.
+(readiness: [`/api/v1/ready`](https://insightos-api-navy.vercel.app/api/v1/ready)).
+**Try the live demo** on the homepage: one click opens a read-only guest visit (2 hours) to a
+synthetic store with 18 months of orders. No sign-up; the data is generated, not a real merchant's.
+Or sign up with any email address and import your own CSVs.
+
+## What it does
+
+| Screen | What it shows |
+|---|---|
+| Dashboard | Net sales, orders, AOV, units with period comparison; daily trend; top products |
+| Insights | Ranked observations about the last 28 days (what changed, where, suggested next step) |
+| Analytics | Overview, revenue (by category, discounts, refunds, profit), customers (new vs returning, cohorts, value), products (Pareto, growth, returns), orders (basket sizes, regions, status mix); filters, comparisons, CSV export |
+| Sales report | The analytics figures laid out for print / Save as PDF (same API calls, so it matches the screen) |
+| Customers | Rule segments vs K-Means, churn model metrics, scored customers with risk factors, products bought together |
+| Inventory | Days of cover, safety stock, reorder point and order quantity per product |
+| Forecasts | 14-day demand forecast per store, category and SKU, champion chosen on a locked test window |
+| Alerts | Unusual sales days and rate changes (cancellations, refunds, order volume) with contributors and steps to check |
+| AI Analyst | Questions in plain English, answered only from read-only tools; every number checked |
+| Models | Every model's recorded evaluation for the store and the run history |
+
+Formulas: [docs/metric-dictionary.md](docs/metric-dictionary.md). Model evaluations on the demo
+store: [docs/evals/ml-demo-store.md](docs/evals/ml-demo-store.md). Offline forecasting benchmark:
+[ml/README.md](ml/README.md).
 
 ## Architecture
 - **Frontend**: `apps/web` (Next.js, TypeScript, Tailwind CSS)
 - **API**: `apps/api` (Python FastAPI, Pydantic, SQLAlchemy, Alembic). Routes (`app/routes`)
   check access and speak HTTP; database work lives in services (`app/services`, `app/auth/service.py`)
 - **Worker**: `worker/` (Redis + RQ background ETL, aggregates, ML training/scoring)
-- **ML**: `ml/` (Point-in-time features, seasonal baselines, XGBoost, Isolation Forest)
+- **ML**: `apps/api/app/ml` (seasonal baselines and ETS, XGBoost with a promotion gate, robust
+  anomaly baselines and rate monitors, RFM + K-Means, churn models, Apriori pairs, inventory) and
+  `ml/` (offline benchmarks with frozen data and checksums)
 - **Infra**: `infra/docker/compose.yaml` (PostgreSQL 16 + Redis 7)
 
 Diagram and request flow: [docs/architecture.md](docs/architecture.md).
@@ -62,10 +85,11 @@ evaluation ([docs/evals](docs/evals/README.md)).
 
 ## AI analyst
 
-With `ANTHROPIC_API_KEY` set, Claude answers analyst questions by calling the eight allowlisted
-read-only tools; every number and date in its answer is checked against the tool output, and an
+With `ANTHROPIC_API_KEY` set, Claude answers analyst questions by calling fourteen allowlisted
+read-only tools (sales, comparisons, rankings, forecasts, alerts, business metrics and profit,
+categories, customer segments, inventory, basket pairs, insights); every number and date in its answer is checked against the tool output, and an
 answer that fails the check twice is replaced by the rule-based engine's. Without a key, or past
-the monthly budget (`ANALYST_MONTHLY_BUDGET_USD`), the rule-based engine answers. Questions are rate-limited per user (10 a minute, 100 an hour by default).
+the monthly budget (`ANALYST_MONTHLY_BUDGET_USD`), or for demo guests, the rule-based engine answers. Questions are rate-limited per user (10 a minute, 100 an hour by default).
 
 ## Full stack in Docker
 
@@ -122,6 +146,16 @@ Long-running work returns `202 Accepted` with a job (`GET /api/v1/jobs/{id}`, `G
 | `POST /imports/{id}/confirm` | `import.commit` | commits, then queues `store.refresh` (14-day forecast + anomaly scan) |
 | `POST /stores/{id}/forecast-runs` | `forecast.run` | `result.run_id`; read via `GET /stores/{id}/forecasts` |
 | `POST /stores/{id}/anomalies/detect` | `anomaly.detect` | `result.detected_count` |
+| `POST /stores/{id}/customer-model-runs` | `customers.refresh` | segments, churn scores, basket pairs |
+
+## Live demo data
+
+`python -m app.demo_seed` (from `apps/api`, as the database owner) creates the demo workspace once:
+a generated store (seed 20261231, 2025-06-28 to 2026-12-27, about 50,000 orders and 10,000
+customers) with festivals, promotions, stock levels, costs, regions and labelled planted events
+(an outage, a viral product, a cancellation spike, a refund spike, a stockout, a recent drop) used
+to grade the models. `--reset` rebuilds it. Guests (`POST /auth/guest`) get a viewer membership
+and are deleted with their sessions after 2 hours by the daily retention job.
 
 Jobs retry transient failures up to 3 attempts (15s/60s backoff); validation errors fail immediately.
 Queue messages carry only `(job_id, workspace_id)`: the worker re-reads everything under RLS.
