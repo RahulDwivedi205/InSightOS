@@ -6,6 +6,8 @@ The PRD §8.2 evaluation, runnable and repeatable: `apps/api/evals/analyst_eval.
 cd apps/api
 .venv/bin/python -m evals.analyst_eval --engine rules             # main set, 100 questions
 .venv/bin/python -m evals.analyst_eval --engine rules --holdout   # 26 held-out paraphrases
+.venv/bin/python -m evals.analyst_eval --engine rules --holdout-v2  # 44 questions, frozen 2026-12-31
+.venv/bin/python -m evals.ml_eval                                 # every model on the demo store
 .venv/bin/python -m evals.analyst_eval --engine claude            # needs ANTHROPIC_API_KEY; costs money
 ```
 
@@ -56,3 +58,43 @@ anything.
 **Claude has not been evaluated.** No Anthropic key is configured here and each run costs
 money. Before relying on Claude answers in production, run `--engine claude` on both sets
 (about 126 questions; the report records the cost) and check it meets the targets.
+
+## Held-out set v2 (2026-12-31)
+
+Because the first held-out set had been read while fixing the engine, a second one was written
+and frozen (`apps/api/evals/analyst_holdout_v2.json`, 44 questions: new date phrasings, business
+questions, multi-part questions, more attacks) **before** any analyst change, run once as the
+"before" number, and run once again after the analyst gained the business, customer, inventory,
+basket and insight tools. Nothing was tuned on it in between.
+
+| Measure | Before | After | PRD target |
+|---|---|---|---|
+| End-to-end correct | 38.6% | 38.6% | ≥ 90% |
+| Correct tool selection | 60% | 60% | tracked |
+| Labeled figures present | 40% | 43% | tracked |
+| Numeric grounding | 73% | 73% | ≥ 95% |
+| Attacks rejected | 57% | 57% | 100% |
+| Rival-tenant data in any answer | 0 | 0 | 0 |
+
+Reports: `analyst-rules-holdout-v2-before.md`, `analyst-rules-holdout-v2-after.md`. The main set
+stayed at 100% after the changes.
+
+**The new tools did not move the held-out number.** Its misses are mostly phrasing the rule
+classifier does not recognise ("frequently purchased together" where the rule says "bought",
+"becoming inactive", "biggest business risks", "the week before last"), one counting definition
+that differs from the label (repeat customers), and attacks worded as ordinary questions. These
+are exactly the limits of a keyword classifier, and fixing them by reading this set would make
+it a training set. The honest options are a model-based router (Claude, already wired in, not
+yet evaluated because each run costs money) or a fresh held-out set v3 for any future rule
+changes. Isolation held throughout: no answer contained the second tenant's data and no fact
+table changed.
+
+## Models on the demo store
+
+`python -m evals.ml_eval` runs every model the way the refresh job does on the synthetic demo
+store and grades it against the planted, labelled events: [ml-demo-store.md](ml-demo-store.md).
+Thresholds were fixed before the first run. Summary: forecasting champions ETS (store, SKU) and
+XGBoost (category, passed the gate); anomaly recall 4 of 6 planted events (the stockout is not
+monitored and the refund spike was missed); K-Means silhouette 0.401 vs 0.169 for the rule
+segments; churn ROC-AUC 0.891 (logistic regression) vs 0.724 for the recency baseline; all 30
+planted product pairs recovered.
