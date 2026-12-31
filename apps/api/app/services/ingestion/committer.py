@@ -19,14 +19,20 @@ def item_entity_key(external_order_id: str, external_line_id: str) -> str:
     return f"{external_order_id}|{external_line_id}"
 
 
+PRODUCT_EXTRAS = ("unit_cost_minor", "stock_on_hand", "lead_time_days")
+
+
 def order_lineage_value(row: dict[str, Any]) -> dict[str, Any]:
-    return {
+    value = {
         "external_order_id": row["external_order_id"],
         "ordered_at": row["ordered_at"].isoformat(),
         "status": row["status"],
         "currency": row["currency"],
         "external_customer_id": row["external_customer_id"],
     }
+    if "region" in row:
+        value["region"] = row["region"]
+    return value
 
 
 def refund_lineage_value(row: dict[str, Any]) -> dict[str, Any]:
@@ -57,9 +63,14 @@ def bulk_insert(db: Session, model: type, rows: list[dict[str, Any]]) -> None:
 
 
 def bulk_update(db: Session, model: type, rows: list[dict[str, Any]]) -> None:
-    # ORM bulk UPDATE by primary key: every dict carries "id".
-    for chunk in _chunks(rows):
-        db.execute(update(model), chunk)
+    # ORM bulk UPDATE by primary key: every dict carries "id". Rows are grouped by the columns
+    # they set (an optional column such as region is present only for some files).
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for row in rows:
+        groups.setdefault(tuple(sorted(row)), []).append(row)
+    for group in groups.values():
+        for chunk in _chunks(group):
+            db.execute(update(model), chunk)
 
 
 class _Phases:
@@ -143,17 +154,22 @@ def commit_staged_import(
     for prod_row in staged.products:
         sku = prod_row["sku"]
         existing = existing_products.get(sku)
+        extras = {k: prod_row[k] for k in PRODUCT_EXTRAS if k in prod_row}  # columns the file had
         if existing is None:
             p = Product(
-                **tenant, sku=sku, name=prod_row["name"], category=prod_row["category"], active=True
+                **tenant, sku=sku, name=prod_row["name"], category=prod_row["category"], active=True,
+                **extras,
             )
             db.add(p)
             existing_products[sku] = p
             lineage.add("product", sku, prod_row)
         else:
-            prev = {"sku": existing.sku, "name": existing.name, "category": existing.category}
+            prev = {"sku": existing.sku, "name": existing.name, "category": existing.category,
+                    **{k: getattr(existing, k) for k in PRODUCT_EXTRAS}}
             existing.name = prod_row["name"]
             existing.category = prod_row["category"]
+            for key, value in extras.items():
+                setattr(existing, key, value)
             lineage.add("product", sku, prod_row, previous_value=prev)
 
     # Ensure products exist for any SKUs referenced only in order_items
@@ -207,6 +223,8 @@ def commit_staged_import(
             "status": order_row["status"],
             "currency": order_row["currency"],
         }
+        if "region" in order_row:
+            fields["region"] = order_row["region"]
         if ext_order_id in new_orders:  # repeated in this file: the last row wins
             new_orders[ext_order_id].update(fields)
         elif ext_order_id in order_ids:

@@ -31,6 +31,8 @@ class Workspace(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The shared, read-only guest demo (app.services.demo): synthetic data, never a merchant's.
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
 
 
 class User(Base, TimestampMixin):
@@ -43,6 +45,12 @@ class User(Base, TimestampMixin):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Argon2id
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Guest demo visitors: no email or password, a viewer of the demo workspace only, deleted
+    # (with their conversations) by retention once guest_expires_at passes.
+    is_guest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    guest_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("ix_users_guest_expires", "guest_expires_at"),)
 
 
 class AuthSession(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -265,6 +273,11 @@ class Product(Base, UUIDPrimaryKeyMixin):
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     category: Mapped[str] = mapped_column(String(128), nullable=False, default="Unknown")
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Optional (products.csv unit_cost, stock_on_hand, lead_time_days). Profit, margins and
+    # inventory advice are shown only where these are known; nothing is assumed in their place.
+    unit_cost_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    stock_on_hand: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lead_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "store_id", "id", name="uq_products_tenant_id"),
@@ -275,6 +288,9 @@ class Product(Base, UUIDPrimaryKeyMixin):
             ondelete="CASCADE",
             name="fk_products_store",
         ),
+        CheckConstraint("unit_cost_minor IS NULL OR unit_cost_minor >= 0", name="ck_products_cost_nonneg"),
+        CheckConstraint("stock_on_hand IS NULL OR stock_on_hand >= 0", name="ck_products_stock_nonneg"),
+        CheckConstraint("lead_time_days IS NULL OR lead_time_days >= 0", name="ck_products_lead_nonneg"),
     )
 
 
@@ -288,6 +304,8 @@ class Order(Base, UUIDPrimaryKeyMixin):
     ordered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # Optional (orders.csv region): shipping region or state, as the merchant names it.
+    region: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "store_id", "id", name="uq_orders_tenant_id"),
@@ -391,6 +409,11 @@ class DailyMetric(Base, UUIDPrimaryKeyMixin):
     refunded_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     units: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     order_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Cost of goods on lines whose product has a unit cost (units kept, i.e. net of returns),
+    # and the net sales of those same lines, so margins are computed on like-for-like lines.
+    cost_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    costed_net_minor: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    returned_units: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     coverage_status: Mapped[str] = mapped_column(String(16), nullable=False, default="complete")
     data_version: Mapped[int] = mapped_column(Integer, nullable=False)
 
@@ -418,6 +441,39 @@ class DailyMetric(Base, UUIDPrimaryKeyMixin):
             "date",
             "data_version",
         ),
+    )
+
+
+class CustomerScore(Base, UUIDPrimaryKeyMixin):
+    """One customer's RFM figures, segment and churn risk from a model run (the latest run per
+    store is kept). Customers are identified only by the merchant's external id."""
+
+    __tablename__ = "customer_scores"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    external_customer_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    recency_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    frequency: Mapped[int] = mapped_column(Integer, nullable=False)
+    monetary_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    first_order_date: Mapped[date] = mapped_column(Date, nullable=False)
+    last_order_date: Mapped[date] = mapped_column(Date, nullable=False)
+    rfm_code: Mapped[str] = mapped_column(String(3), nullable=False)
+    segment: Mapped[str] = mapped_column(String(32), nullable=False)
+    cluster: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    churn_probability: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_factors: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "store_id", "run_id"],
+            ["model_runs.workspace_id", "model_runs.store_id", "model_runs.id"],
+            ondelete="CASCADE",
+            name="fk_customer_scores_run",
+        ),
+        Index("ix_customer_scores_run_segment", "run_id", "segment"),
+        Index("ix_customer_scores_run_churn", "run_id", "churn_probability"),
     )
 
 

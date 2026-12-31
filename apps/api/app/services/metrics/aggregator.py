@@ -37,6 +37,9 @@ def recompute_daily_metrics(db: Session, store: Store, data_version: int) -> Non
             "refunded_minor": 0,
             "units": 0,
             "order_ids": set(),
+            "cost_minor": 0,
+            "costed_net_minor": 0,
+            "returned_units": 0,
         }
     )
 
@@ -54,16 +57,18 @@ def recompute_daily_metrics(db: Session, store: Store, data_version: int) -> Non
             Order.ordered_at,
             Product.category,
             Product.sku,
+            Product.unit_cost_minor,
         )
         .join(Order, OrderItem.order_id == Order.id)
         .outerjoin(Product, OrderItem.product_id == Product.id)
         .where(OrderItem.store_id == store.id, Order.status.in_(eligible))
         .execution_options(yield_per=STREAM_ROWS)
     )
-    for quantity, unit_price_minor, discount_minor, order_id, ordered_at, category, sku in item_rows:
+    for quantity, unit_price_minor, discount_minor, order_id, ordered_at, category, sku, unit_cost in item_rows:
         local_date = _as_utc(ordered_at).astimezone(tz).date()
         all_dates.add(local_date)
         gross = unit_price_minor * quantity
+        costed = unit_cost is not None
         for scope_type, scope_key in (
             ("store", "all"),
             ("category", category if category is not None else "Unknown"),
@@ -74,23 +79,41 @@ def recompute_daily_metrics(db: Session, store: Store, data_version: int) -> Non
             b["discount_minor"] += discount_minor
             b["units"] += quantity
             b["order_ids"].add(order_id)
+            if costed:
+                b["cost_minor"] += unit_cost * quantity
+                b["costed_net_minor"] += gross - discount_minor
 
     refund_rows = db.execute(
-        select(Refund.amount_minor, Order.ordered_at, Product.category, Product.sku)
+        select(
+            Refund.amount_minor,
+            Refund.returned_quantity,
+            OrderItem.quantity,
+            Order.ordered_at,
+            Product.category,
+            Product.sku,
+            Product.unit_cost_minor,
+        )
         .join(OrderItem, Refund.item_id == OrderItem.id)
         .join(Order, OrderItem.order_id == Order.id)
         .outerjoin(Product, OrderItem.product_id == Product.id)
         .where(Refund.store_id == store.id, Order.status.in_(eligible))
         .execution_options(yield_per=STREAM_ROWS)
     )
-    for amount_minor, ordered_at, category, sku in refund_rows:
+    for amount_minor, returned, line_qty, ordered_at, category, sku, unit_cost in refund_rows:
         local_date = _as_utc(ordered_at).astimezone(tz).date()
+        # Returned units go back to stock, so they carry no cost of goods sold.
+        returned = min(returned or 0, line_qty)
         for scope_type, scope_key in (
             ("store", "all"),
             ("category", category if category is not None else "Unknown"),
             ("sku", sku if sku is not None else "UNKNOWN"),
         ):
-            buckets[(local_date, scope_type, scope_key)]["refunded_minor"] += amount_minor
+            b = buckets[(local_date, scope_type, scope_key)]
+            b["refunded_minor"] += amount_minor
+            b["returned_units"] += returned
+            if unit_cost is not None:
+                b["cost_minor"] -= unit_cost * returned
+                b["costed_net_minor"] -= amount_minor
 
     # Fill zero-days for store scope between min_date and max_date
     if all_dates:
@@ -113,6 +136,9 @@ def recompute_daily_metrics(db: Session, store: Store, data_version: int) -> Non
             "refunded_minor": vals["refunded_minor"],
             "units": vals["units"],
             "order_count": len(vals["order_ids"]),
+            "cost_minor": vals["cost_minor"],
+            "costed_net_minor": vals["costed_net_minor"],
+            "returned_units": vals["returned_units"],
             "coverage_status": "complete",
             "data_version": data_version,
         }

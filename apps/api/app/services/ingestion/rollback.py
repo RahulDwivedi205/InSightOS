@@ -161,6 +161,9 @@ def rollback_import(db: Session, imp: Import, store: Store) -> dict[str, int]:
         if prod is not None:
             prod.name = value.get("name", prod.name)
             prod.category = value.get("category", prod.category)
+            for key in ("unit_cost_minor", "stock_on_hand", "lead_time_days"):
+                if key in value:  # versions from files without the column leave it as it is
+                    setattr(prod, key, value[key])
             counts["restored"] += 1
     db.flush()
 
@@ -192,6 +195,7 @@ def rollback_import(db: Session, imp: Import, store: Store) -> dict[str, int]:
                 "ordered_at": datetime.fromisoformat(value["ordered_at"]),
                 "status": value["status"],
                 "currency": value["currency"],
+                **({"region": value["region"]} if "region" in value else {}),
             }
         )
     bulk_insert(db, Customer, new_customers)

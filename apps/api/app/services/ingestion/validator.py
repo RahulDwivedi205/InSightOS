@@ -24,6 +24,16 @@ DEFAULT_STATUS_MAP: dict[str, str] = {
     "unpaid": "pending",
 }
 
+# Optional columns: when a file has the column its values are validated and stored; when it
+# does not, what the store already has is kept (an older products.csv never wipes costs).
+OPTIONAL_COLUMNS: dict[str, list[str]] = {
+    "orders": ["external_customer_id", "region"],
+    "order_items": ["line_discount"],
+    "products": ["category", "unit_cost", "stock_on_hand", "lead_time_days"],
+    "refunds": ["returned_quantity"],
+}
+MAX_REGION_LENGTH = 64
+
 REQUIRED_COLUMNS: dict[str, list[str]] = {
     "orders": ["external_order_id", "ordered_at", "status", "currency"],
     "order_items": ["external_order_id", "external_line_id", "sku", "quantity", "unit_price"],
@@ -177,6 +187,7 @@ def validate_import_files(
     if "products" in files:
         fieldnames, raw_rows = _open_csv(files["products"], "products", result.errors)
         cmap = col_maps.get("products", {})
+        headers: set[str] = set()
         if fieldnames is not None:
             headers = _mapped_headers(fieldnames, cmap)
             for req in REQUIRED_COLUMNS["products"]:
@@ -195,15 +206,45 @@ def validate_import_files(
             if not name:
                 result.errors.append(ValidationErrorItem("products", idx, "missing_value", "name", "Product name is required."))
                 continue
+            extras: dict[str, int | None] = {}
+            bad = False
+            for column, key, parse in (
+                ("unit_cost", "unit_cost_minor", parse_minor_units),
+                ("stock_on_hand", "stock_on_hand", int),
+                ("lead_time_days", "lead_time_days", int),
+            ):
+                if column not in headers:
+                    continue
+                raw_value = (row.get(column) or "").strip()
+                if not raw_value:
+                    extras[key] = None  # blank cell: not known for this product
+                    continue
+                try:
+                    parsed = parse(raw_value)
+                    if parsed < 0:
+                        raise ValueError("negative")
+                except ValueError:
+                    result.errors.append(
+                        ValidationErrorItem(
+                            "products", idx, "invalid_amount" if column == "unit_cost" else "invalid_quantity",
+                            column, f"{column} must be a non-negative {'amount' if column == 'unit_cost' else 'whole number'}: '{raw_value}'.",
+                        )
+                    )
+                    bad = True
+                    break
+                extras[key] = parsed
+            if bad:
+                continue
             if sku in seen_skus:
                 continue
             seen_skus.add(sku)
-            result.products.append({"sku": sku, "name": name, "category": category})
+            result.products.append({"sku": sku, "name": name, "category": category, **extras})
 
     # 2. Orders (required if order_items present)
     if "orders" in files:
         fieldnames, raw_rows = _open_csv(files["orders"], "orders", result.errors)
         cmap = col_maps.get("orders", {})
+        headers = set()
         if fieldnames is not None:
             headers = _mapped_headers(fieldnames, cmap)
             for req in REQUIRED_COLUMNS["orders"]:
@@ -249,16 +290,24 @@ def validate_import_files(
                 )
                 continue
 
+            order: dict[str, Any] = {
+                "external_order_id": ext_id,
+                "ordered_at": ordered_at,
+                "status": mapped_status,
+                "currency": curr,
+                "external_customer_id": ext_cust,
+            }
+            if "region" in headers:
+                region = (row.get("region") or "").strip() or None
+                if region and len(region) > MAX_REGION_LENGTH:
+                    result.errors.append(
+                        ValidationErrorItem("orders", idx, "invalid_value", "region",
+                                            f"Region is longer than {MAX_REGION_LENGTH} characters.")
+                    )
+                    continue
+                order["region"] = region
             seen_orders.add(ext_id)
-            result.orders.append(
-                {
-                    "external_order_id": ext_id,
-                    "ordered_at": ordered_at,
-                    "status": mapped_status,
-                    "currency": curr,
-                    "external_customer_id": ext_cust,
-                }
-            )
+            result.orders.append(order)
 
     # 3. Order Items
     if "order_items" in files:
