@@ -21,9 +21,20 @@ export interface AlertItem {
     robust_z?: number;
     data_quality?: string[];
     top_contributors?: Array<{ sku: string; units: number; net_sales_minor: number }>;
+    /** Rate monitors: where the change was concentrated, by region / category / product. */
+    contributors?: Record<string, Array<{ segment: string; observed: number; expected: number; share_of_change: number }>>;
+    investigation_steps?: string[];
+    baseline?: string;
+    flagged_through?: string;
     note?: string;
   };
 }
 
-const METRIC_LABELS: Record<string, string> = { net_sales_minor: "Net sales", units: "Units sold" };
+const METRIC_LABELS: Record<string, string> = {
+  net_sales_minor: "Net sales",
+  units: "Units sold",
+  order_count: "Orders placed",
+  cancellation_rate: "Cancellation rate",
+  refund_rate: "Refund rate",
+};
 export const metricLabel = (metric: string) => METRIC_LABELS[metric] ?? metric;

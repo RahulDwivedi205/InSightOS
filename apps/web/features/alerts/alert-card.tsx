@@ -19,7 +19,7 @@ function Gauge({ alert }: { alert: AlertItem }) {
       <dl className="mt-3 flex flex-wrap gap-x-9 gap-y-2 text-[14px]">
         {[
           ["Observed", formatMetric(alert.metric, alert.observed)],
-          ["Expected (median)", formatMetric(alert.metric, alert.expected)],
+          [alert.evidence.baseline ? "Expected" : "Expected (median)", formatMetric(alert.metric, alert.expected)],
           ["Deviation", alert.evidence.deviation_pct != null ? `${alert.evidence.deviation_pct}%` : "—"],
           ["Robust score", `${alert.score}σ`],
         ].map(([label, value]) => (
@@ -90,6 +90,26 @@ export function AlertCard({
             {contributors.map((c) => `${c.sku} (${c.units.toLocaleString()} units)`).join(", ")}
           </p>
         )}
+        {Object.entries(alert.evidence.contributors ?? {}).map(([dim, rows]) =>
+          rows.length > 0 && dim !== "product" ? (
+            <p key={dim} className="mt-3 text-[14px]">
+              Most of the change by {dim}:{" "}
+              {rows.map((r) => `${r.segment} (${Math.round(r.share_of_change * 100)}%)`).join(", ")}
+            </p>
+          ) : null
+        )}
+        {alert.evidence.flagged_through && (
+          <p className="mt-2 text-[14px]">Raised through {alert.evidence.flagged_through}.</p>
+        )}
+        {alert.evidence.investigation_steps && alert.evidence.investigation_steps.length > 0 && (
+          <details className="mt-3 text-[14px]">
+            <summary className="cursor-pointer font-semibold">What to check</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              {alert.evidence.investigation_steps.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+          </details>
+        )}
+        {alert.evidence.baseline && <p className="mt-2 text-[14px] text-smoke">Expected: {alert.evidence.baseline}.</p>}
         {alert.evidence.note && <p className="mt-2 text-[14px] text-smoke">{alert.evidence.note}</p>}
       </div>
       {open && (

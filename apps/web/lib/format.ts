@@ -10,6 +10,7 @@ export function formatMoney(minor: number | null, currency: string): string {
 }
 
 export function formatMetric(metric: string, value: number): string {
+  if (metric.endsWith("_rate")) return `${(value * 100).toFixed(1)}%`;
   return metric.endsWith("_minor") ? formatAmount(value) : value.toLocaleString();
 }
 

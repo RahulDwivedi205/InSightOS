@@ -118,13 +118,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [open]);
 
   return (
-    <div className="min-h-screen bg-paper lg:pl-[272px]">
-      <aside className="fixed inset-y-0 left-0 hidden w-[272px] overflow-hidden bg-ink lg:block">
+    <div className="min-h-screen bg-paper lg:pl-[272px] print:bg-white print:pl-0">
+      <aside className="fixed inset-y-0 left-0 hidden w-[272px] overflow-hidden bg-ink lg:block print:hidden">
         <Sidebar pathname={pathname} />
         <div className="sprocket pointer-events-none absolute inset-y-0 right-0 w-7 bg-paper" aria-hidden="true" />
       </aside>
 
-      <div className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink px-5 text-white lg:hidden">
+      <div className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink px-5 text-white lg:hidden print:hidden">
         <Link href="/" aria-label="InsightOS home">
           <Logo />
         </Link>

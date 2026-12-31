@@ -9,6 +9,10 @@ import type { AnalyticsFilters, Context, Section } from "./types";
 export const PERIOD_DAYS = 30;
 
 export function filtersQuery(f: AnalyticsFilters, extra: Record<string, string | number | boolean | undefined> = {}) {
+  // queryString drops falsy values, so numbers and booleans travel as text ("false", "0").
+  const text = Object.fromEntries(
+    Object.entries(extra).map(([k, v]) => [k, v === undefined ? undefined : String(v)])
+  );
   return queryString({
     start: f.start,
     end: f.end,
@@ -16,7 +20,7 @@ export function filtersQuery(f: AnalyticsFilters, extra: Record<string, string |
     region: f.region === "all" ? undefined : f.region,
     compare: f.compare,
     granularity: f.granularity,
-    ...extra,
+    ...text,
   });
 }
 

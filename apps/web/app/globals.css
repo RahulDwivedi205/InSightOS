@@ -469,3 +469,10 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Printing (the sales report): the page's notices are screen-only. */
+@media print {
+  main > [role="status"] {
+    display: none;
+  }
+}
