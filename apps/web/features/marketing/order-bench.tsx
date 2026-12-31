@@ -1,36 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import { Waterfall } from "@/components/charts";
 import { CountUp } from "@/components/ui";
-import { DEMO_LINES } from "@/lib/demo-store";
 import { formatAmount } from "@/lib/format";
-
-const ORDERS = [...new Set(DEMO_LINES.map((l) => l.order))].map((order) => {
-  const lines = DEMO_LINES.filter((l) => l.order === order);
-  return { order, lines, refund: lines.reduce((sum, l) => sum + (l.refund ?? 0), 0) };
-});
-
-const START_CANCELED = new Set(DEMO_LINES.filter((l) => l.canceled).map((l) => l.order));
-const START_REFUNDED = new Set(ORDERS.filter((o) => o.refund > 0).map((o) => o.order));
-
-function toggled(set: Set<string>, key: string): Set<string> {
-  const next = new Set(set);
-  if (!next.delete(key)) next.add(key);
-  return next;
-}
+import { BENCH_ORDERS, useBench } from "./bench";
 
 /** The demo store with its switches exposed. Uses the same rules as the API's daily metrics. */
 export function OrderBench() {
-  const [canceled, setCanceled] = useState(START_CANCELED);
-  const [refunded, setRefunded] = useState(START_REFUNDED);
-
-  const counted = ORDERS.filter((o) => !canceled.has(o.order));
-  const lines = counted.flatMap((o) => o.lines);
-  const gross = lines.reduce((sum, l) => sum + l.minor, 0);
-  const discounts = lines.reduce((sum, l) => sum + l.discount, 0);
-  const refunds = counted.reduce((sum, o) => sum + (refunded.has(o.order) ? o.refund : 0), 0);
-  const net = gross - discounts - refunds;
+  const { canceled, refunded, toggleCanceled, toggleRefunded, reset, pristine, totals } = useBench();
+  const { gross, discounts, refunds, net } = totals;
 
   return (
     <section className="bg-white">
@@ -42,7 +20,7 @@ export function OrderBench() {
             it follows the same rules as your dashboard.
           </p>
           <ul className="mt-10">
-            {ORDERS.map(({ order, lines: items, refund }) => {
+            {BENCH_ORDERS.map(({ order, lines: items, refund }) => {
               const off = canceled.has(order);
               return (
                 <li key={order} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t-2 border-ink py-4">
@@ -60,7 +38,7 @@ export function OrderBench() {
                         type="button"
                         disabled={off}
                         aria-pressed={refunded.has(order)}
-                        onClick={() => setRefunded((s) => toggled(s, order))}
+                        onClick={() => toggleRefunded(order)}
                         className={`btn btn-sm ${refunded.has(order) ? "bg-canary" : "btn-line"}`}
                       >
                         {refunded.has(order) ? `Refunded ${formatAmount(refund)}` : "Refund"}
@@ -69,7 +47,7 @@ export function OrderBench() {
                     <button
                       type="button"
                       aria-pressed={off}
-                      onClick={() => setCanceled((s) => toggled(s, order))}
+                      onClick={() => toggleCanceled(order)}
                       className={`btn btn-sm min-w-[104px] ${off ? "bg-pink" : "btn-line"}`}
                     >
                       {off ? "Cancelled" : "Cancel"}
@@ -79,6 +57,9 @@ export function OrderBench() {
               );
             })}
           </ul>
+          <button type="button" onClick={reset} disabled={pristine} className="btn btn-sm btn-line mt-2">
+            Reset the demo store
+          </button>
         </div>
         <div className="self-end lg:-rotate-2">
           <div className="receipt bg-canary px-7 pt-8 sm:px-10 sm:pt-10">

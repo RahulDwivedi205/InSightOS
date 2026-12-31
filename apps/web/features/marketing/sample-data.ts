@@ -12,20 +12,36 @@ export const SAMPLE_FORECAST: ForecastDatum[] = UNITS.map((value, i) => ({
   upper: Math.round(value * 1.2),
 }));
 
-const EVENTS: Array<[string, number, boolean, boolean]> = [
-  ["2026-10-09", 3.4, false, false],
-  ["2026-10-24", 4.1, true, false],
-  ["2026-11-08", 3.2, false, false],
-  ["2026-11-27", 9.6, true, true],
-  ["2026-11-30", 5.3, true, false],
-  ["2026-12-06", 4.8, false, true],
+export interface SampleAlert {
+  date: string;
+  metric: "net_sales_minor" | "units";
+  /** What the day brought, and the median of the same weekday over recent weeks. */
+  observed: number;
+  expected: number;
+  /** Robust z-score: how far outside the day's normal spread. Sets the mark's height. */
+  score: number;
+  severity: "low" | "medium" | "high";
+  status: "open" | "acknowledged" | "dismissed";
+  /** What a merchant would look at first: the sample's explanation, not a diagnosis. */
+  context: string;
+}
+
+export const SAMPLE_ALERTS: SampleAlert[] = [
+  { date: "2026-10-09", metric: "net_sales_minor", observed: 3110000, expected: 4820000, score: 3.4, severity: "medium", status: "acknowledged", context: "A payment-gateway outage between 14:00 and 17:00 left the afternoon empty." },
+  { date: "2026-10-24", metric: "units", observed: 262, expected: 140, score: 4.1, severity: "high", status: "acknowledged", context: "The Diwali gift-box promotion went live; Drinkware made most of the jump." },
+  { date: "2026-11-08", metric: "net_sales_minor", observed: 3640000, expected: 4710000, score: 3.2, severity: "medium", status: "dismissed", context: "A planned site maintenance window. Dismissed as expected." },
+  { date: "2026-11-27", metric: "net_sales_minor", observed: 13920000, expected: 4980000, score: 9.6, severity: "high", status: "open", context: "Black Friday: three times a normal Friday, led by the French Press." },
+  { date: "2026-11-30", metric: "units", observed: 231, expected: 152, score: 5.3, severity: "high", status: "acknowledged", context: "The Cyber Monday discount code was shared by a large newsletter." },
+  { date: "2026-12-06", metric: "net_sales_minor", observed: 2950000, expected: 4560000, score: 4.8, severity: "medium", status: "open", context: "The best-selling mug went out of stock on Friday night." },
 ];
 
-export const SAMPLE_TREMORS: Tremor[] = EVENTS.map(([date, score, up, open]) => ({
-  id: date,
-  date,
-  score,
-  up,
-  open,
-  label: `Sample alert, ${date}, ${score}σ from normal`,
+export const SAMPLE_TREMORS: Tremor[] = SAMPLE_ALERTS.map((a) => ({
+  id: a.date,
+  date: a.date,
+  score: a.score,
+  up: a.observed > a.expected,
+  open: a.status === "open",
+  label: `Sample alert, ${a.date}, ${a.metric === "units" ? "units sold" : "net sales"} ${
+    a.observed > a.expected ? "spike" : "drop"
+  }, ${a.score}σ from normal`,
 }));

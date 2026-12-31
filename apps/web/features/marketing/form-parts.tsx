@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { ForecastLine, Seismograph } from "@/components/charts";
+import { ForecastLine } from "@/components/charts";
 import { PipelineArt, PrinterArt } from "@/components/graphics/illustrations";
-import { SAMPLE_FORECAST, SAMPLE_TREMORS } from "./sample-data";
+import { AnalystSample } from "./analyst-sample";
+import { SAMPLE_FORECAST } from "./sample-data";
+import { SampleAlerts } from "./sample-alerts";
 
 function Part({
   i,
@@ -93,10 +95,7 @@ export function FormParts() {
         title="Quiet until it isn’t"
         text="Each day is compared with the same weekday in recent weeks. A spike or a drop only shows up when it is far outside your normal."
       >
-        <div>
-          <Sample />
-          <Seismograph tremors={SAMPLE_TREMORS} />
-        </div>
+        <SampleAlerts />
       </Part>
       <Part
         i={3}
@@ -108,15 +107,7 @@ export function FormParts() {
         text="Plain questions, answered by read-only queries. The query comes with the answer, and when something can’t be known, like profit without costs, it says so."
       >
         <div className="grid items-center gap-8 sm:grid-cols-[1.2fr_1fr]">
-          <div className="receipt bg-white px-7 pt-7 text-ink">
-            <p className="font-mono text-[14px]">What were net sales?</p>
-            <p className="mt-4 text-[20px] leading-snug font-semibold">
-              Net item sales were INR 2,990.00, across 3 eligible orders and 6 units.
-            </p>
-            <p className="mt-6 border-t border-dashed border-ink/40 pt-4 font-mono text-[13px]">
-              Evidence: get_kpis, demo store
-            </p>
-          </div>
+          <AnalystSample />
           <PrinterArt />
         </div>
       </Part>

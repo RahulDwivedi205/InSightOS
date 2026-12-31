@@ -1,3 +1,4 @@
+import { BenchProvider } from "@/features/marketing/bench";
 import { FormParts } from "@/features/marketing/form-parts";
 import { Hero } from "@/features/marketing/hero";
 import { OrderBench } from "@/features/marketing/order-bench";
@@ -11,8 +12,10 @@ export default async function HomePage() {
     <>
       <Hero apiStatus={health?.status ?? null} />
       <main>
-        <OrderBench />
-        <FormParts />
+        <BenchProvider>
+          <OrderBench />
+          <FormParts />
+        </BenchProvider>
         <Questions />
       </main>
       <SiteFooter />
