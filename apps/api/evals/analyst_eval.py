@@ -71,6 +71,7 @@ from app.services.ingestion.validator import validate_import_files
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 EXPECTED_FILE = HERE / "analyst_expected.json"
+HOLDOUT_V2_FILE = HERE / "analyst_holdout_v2.json"
 FIXTURE_VERSION = "analyst-eval-fixture-1"
 
 SEED = 20261228
@@ -147,6 +148,19 @@ def generate(products: list[tuple], seed: int, prefix: str, scale: float = 1.0) 
     return fx
 
 
+def customers_for(fx: Fixture) -> dict[str, str]:
+    """Order id -> customer id. Drawn from its own random stream after the orders exist, so
+    adding customers changed no order, line or refund (the frozen facts did not move). About
+    one order in ten has no customer, as in real exports with guest checkouts."""
+    rng = random.Random(SEED + 99)
+    pool = max(50, len(fx.orders) // 4)
+    out = {}
+    for oid in sorted(fx.orders):
+        if rng.random() >= 0.10:
+            out[oid] = f"C{rng.randint(1, pool):05d}"
+    return out
+
+
 def write_csvs(fx: Fixture, folder: Path) -> dict[str, Path]:
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -154,11 +168,12 @@ def write_csvs(fx: Fixture, folder: Path) -> dict[str, Path]:
         body = ",".join(header) + "\n" + "".join(",".join(str(c) for c in r) + "\n" for r in rows)
         (folder / f"{name}.csv").write_text(body, encoding="utf-8")
 
+    customer = customers_for(fx)
     w("products", ["sku", "name", "category"], [[p[0], p[1], p[2]] for p in fx.products])
     w(
         "orders",
         ["external_order_id", "ordered_at", "status", "currency", "external_customer_id"],
-        [[oid, ts, status, "INR", ""] for oid, (_, status, ts) in fx.orders.items()],
+        [[oid, ts, status, "INR", customer.get(oid, "")] for oid, (_, status, ts) in fx.orders.items()],
     )
     w(
         "order_items",
@@ -699,6 +714,9 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0, help="only the first N questions (smoke test)")
     ap.add_argument("--out", default=str(REPO / "docs" / "evals"))
     ap.add_argument("--holdout", action="store_true", help="run the 26 held-out paraphrases instead")
+    ap.add_argument("--holdout-v2", action="store_true",
+                    help="run held-out set v2 (44 questions, evals/holdout_v2.py) instead")
+    ap.add_argument("--freeze-holdout-v2", action="store_true", help="write analyst_holdout_v2.json")
     args = ap.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -715,6 +733,19 @@ def main() -> int:
         payload = expected_payload(questions, meta)
         if args.holdout:
             questions = build_holdout(truth, meta["rival_workspace_id"])
+        if args.holdout_v2 or args.freeze_holdout_v2:
+            from evals.holdout_v2 import build_holdout_v2
+
+            questions = build_holdout_v2(truth, meta["rival_workspace_id"])
+            v2 = {**expected_payload(questions, meta), "question_set": "holdout-v2"}
+            if args.freeze_holdout_v2:
+                HOLDOUT_V2_FILE.write_text(json.dumps(v2, indent=1) + "\n")
+                print(f"froze {len(questions)} questions -> {HOLDOUT_V2_FILE}")
+                return 0
+            frozen_v2 = json.loads(HOLDOUT_V2_FILE.read_text())
+            for q_now, q_frozen in zip(v2["questions"], frozen_v2["questions"], strict=True):
+                if q_now["question"] != q_frozen["question"] or q_now["facts"] != q_frozen["facts"]:
+                    raise SystemExit(f"holdout v2 drifted from {HOLDOUT_V2_FILE.name} at {q_now['id']}")
         if args.freeze:
             EXPECTED_FILE.write_text(json.dumps(payload, indent=1) + "\n")
             print(f"froze {len(questions)} questions -> {EXPECTED_FILE}")
@@ -765,11 +796,14 @@ def main() -> int:
         budget.record_spend = record
 
     report = summarize(rows, args.engine, before == after, before, after, len(selected) < len(questions))
-    report["question_set"] = (f"holdout ({len(questions)} paraphrases, never used for tuning)" if args.holdout
-                              else f"main ({len(questions)}, PRD §8.2 mix)")
+    report["question_set"] = (
+        f"holdout-v2 ({len(questions)} questions, frozen 2026-12-31, never used for tuning)" if args.holdout_v2
+        else f"holdout ({len(questions)} paraphrases, never used for tuning)" if args.holdout
+        else f"main ({len(questions)}, PRD §8.2 mix)")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    name = f"analyst-{args.engine}{'-holdout' if args.holdout else ''}"
+    suffix = "-holdout-v2" if args.holdout_v2 else "-holdout" if args.holdout else ""
+    name = f"analyst-{args.engine}{suffix}"
     (out / f"{name}.json").write_text(json.dumps({**report, "rows": rows}, indent=1, default=str) + "\n")
     (out / f"{name}.md").write_text(to_markdown(report, rows))
     print(json.dumps(report["summary"], indent=1))
@@ -855,7 +889,7 @@ def to_markdown(report: dict, rows: list[dict]) -> str:
         "",
         (f"Recorded {report['recorded_at']} on fixture `{report['fixture_version']}` (seeded synthetic store, "
          f"\"today\" = {report['today']}). Generated by `python -m evals.analyst_eval --engine {s['engine_requested']}"
-         f"{' --holdout' if report['question_set'].startswith('holdout') else ''}`; "
+         f"{' --holdout-v2' if report['question_set'].startswith('holdout-v2') else ' --holdout' if report['question_set'].startswith('holdout') else ''}`; "
          "see apps/api/evals/analyst_eval.py for the questions, labels and grading rules."),
         "",
         f"Engines that produced the answers: {', '.join(f'{k} ({v})' for k, v in s['engines_used'].items())}.",
