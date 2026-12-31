@@ -24,3 +24,12 @@ export function useMe(): AuthUser | null {
   }, [token]);
   return user;
 }
+
+/** True for a live-demo guest: a read-only viewer, so screens hide what they could not save. */
+export function useIsGuest(): boolean {
+  return Boolean(useMe()?.is_guest);
+}
+
+/** The one sentence every read-only screen of the demo shows instead of a write control. */
+export const GUEST_READ_ONLY =
+  "The live demo is read-only, so this can't be changed here. Create a free account to use your own data.";

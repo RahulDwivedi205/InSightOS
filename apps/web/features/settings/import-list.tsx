@@ -10,7 +10,8 @@ export function ImportList({
 }: {
   imports: ImportRecord[];
   busy: boolean;
-  onRemove: (id: string) => void;
+  /** Left out for a read-only visitor: no remove buttons. */
+  onRemove?: (id: string) => void;
 }) {
   return (
     <Panel title="Imports">
@@ -30,7 +31,7 @@ export function ImportList({
                 </div>
                 <span className="font-mono text-[12px] break-all text-smoke">{imp.id}</span>
               </div>
-              {imp.status !== "canceled" && (
+              {onRemove && imp.status !== "canceled" && (
                 <button type="button" disabled={busy} onClick={() => onRemove(imp.id)} className="btn btn-sm btn-danger">
                   Remove Import
                 </button>

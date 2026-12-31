@@ -5,7 +5,7 @@ import { ConnectNotice } from "@/components/layout/connect-notice";
 import { Notice, Tag } from "@/components/ui";
 import { useStoreData } from "./use-store-data";
 
-interface Insight {
+export interface Insight {
   rank: number;
   kind: string;
   priority: "high" | "medium" | "low";
@@ -26,14 +26,30 @@ interface Insights {
 }
 
 const SCREENS: Record<string, string> = {
-  "analytics/revenue": "/analytics",
-  "analytics/products": "/analytics",
-  "analytics/orders": "/analytics",
-  "analytics/customers": "/analytics",
   customers: "/customers",
   inventory: "/inventory",
   alerts: "/alerts",
 };
+const LINK_PARAMS = ["start", "end", "compare", "category", "region", "granularity", "sort", "focus"] as const;
+
+/**
+ * Where "See the figures" goes. For an analytics screen the link carries the insight's own section,
+ * period, comparison and filters, so the destination shows the same numbers (and keeps them on a
+ * refresh, since the analytics screen keeps its address in step).
+ */
+export function insightHref(evidence: Insight["evidence"]): string | undefined {
+  const screen = evidence.screen;
+  if (!screen) return undefined;
+  if (screen.startsWith("analytics/")) {
+    const q = new URLSearchParams({ section: screen.slice("analytics/".length) });
+    for (const name of LINK_PARAMS) {
+      const v = evidence[name];
+      if (typeof v === "string" && v) q.set(name, v);
+    }
+    return `/analytics?${q.toString()}`;
+  }
+  return SCREENS[screen];
+}
 
 export function InsightsFeed() {
   const { data, error } = useStoreData<Insights>("/insights");
@@ -57,7 +73,7 @@ export function InsightsFeed() {
       {data?.available && data.insights.length > 0 && (
         <ol className="space-y-4">
           {data.insights.map((i) => {
-            const href = i.evidence.screen ? SCREENS[i.evidence.screen] : undefined;
+            const href = insightHref(i.evidence);
             return (
               <li key={`${i.kind}-${i.rank}`} className="rounded-panel bg-white p-5 sm:p-7">
                 <div className="flex flex-wrap items-center gap-3">

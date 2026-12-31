@@ -42,10 +42,12 @@ export interface Totals {
 }
 
 export interface Context {
+  /** Which section answered (older API versions leave it out). */
+  section?: Section;
   currency: string;
   timezone: string;
   data_version: number;
-  period: { start: string; end_exclusive: string };
+  period: { start: string; end_exclusive: string; category?: string | null; region?: string | null };
   comparison: { start: string; end_exclusive: string } | null;
   data_range: { first: string; last: string } | null;
   filters: { categories: string[]; regions: string[] };
@@ -102,6 +104,9 @@ export interface Overview extends Context {
 }
 
 export interface Revenue extends Context {
+  /** The period's headline, which the series and category rows add up to. */
+  metrics?: Pick<Totals, "net_sales_minor" | "gross_sales_minor" | "discount_minor" | "refunded_minor" | "orders" | "units" | "aov_minor">;
+  changes?: Record<string, Change> | null;
   series: SeriesPoint[];
   previous_series: SeriesPoint[] | null;
   by_category: CategoryRow[];

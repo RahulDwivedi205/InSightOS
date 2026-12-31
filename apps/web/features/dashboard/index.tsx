@@ -5,6 +5,7 @@ import { Rhythm } from "@/components/charts";
 import { PrinterArt } from "@/components/graphics/illustrations";
 import { ConnectNotice } from "@/components/layout/connect-notice";
 import { Empty, Notice, SweepLink } from "@/components/ui";
+import { historyNote } from "@/lib/data-range";
 import { formatMoney } from "@/lib/format";
 import { DailySales } from "./daily-sales";
 import { FilterBar } from "./filter-bar";
@@ -16,8 +17,9 @@ import { useDashboard } from "./use-dashboard";
 const DAYS_FOR_RHYTHM = 14;
 
 export function Dashboard() {
-  const { data, error, loading, connected, filters, setFilters, reload, exportCsv, exporting } =
+  const { data, error, loading, connected, filters, dataRange, setFilters, reload, exportCsv, exporting } =
     useDashboard();
+  const note = historyNote(filters.start, dataRange);
   const insights = data ? findInsights(data) : [];
 
   return (
@@ -42,12 +44,19 @@ export function Dashboard() {
       <FilterBar
         filters={filters}
         categories={data?.categories ?? []}
+        first={dataRange?.first}
+        last={dataRange?.last}
         loading={loading}
         disabled={!connected}
         onChange={setFilters}
         onApply={reload}
       />
       {error && <Notice tone="error">{error}</Notice>}
+      {connected && dataRange?.last && (
+        <p className="text-[14px] text-smoke">
+          Latest order date: {dataRange.last}. Quick ranges end there.{note ? ` ${note}` : ""}
+        </p>
+      )}
       <ConnectNotice>
         Finish store setup and load some orders, and your sales figures will appear here.
       </ConnectNotice>
@@ -82,7 +91,7 @@ export function Dashboard() {
 
           <DailySales points={data.points} currency={data.kpis.currency} />
 
-          <div className={data.points.length >= DAYS_FOR_RHYTHM ? "grid gap-6 xl:grid-cols-[5fr_6fr]" : undefined}>
+          <div className={data.points.length >= DAYS_FOR_RHYTHM ? "grid grid-cols-1 gap-6 xl:grid-cols-[5fr_6fr]" : undefined}>
             {data.points.length >= DAYS_FOR_RHYTHM && (
               <section className="rounded-panel bg-canary p-5 sm:p-7">
                 <h2 className="title text-[21px]">Weekly rhythm</h2>

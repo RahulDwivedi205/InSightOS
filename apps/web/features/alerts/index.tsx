@@ -6,12 +6,14 @@ import { AlertArt } from "@/components/graphics/illustrations";
 import { ConnectNotice } from "@/components/layout/connect-notice";
 import { Empty, Notice, PageHeader, SelectField } from "@/components/ui";
 import { prefersReducedMotion } from "@/lib/motion";
+import { GUEST_READ_ONLY, useIsGuest } from "@/lib/use-me";
 import { AlertCard } from "./alert-card";
 import { metricLabel, type AlertStatus } from "./types";
 import { useAlerts } from "./use-alerts";
 
 export function Alerts() {
   const a = useAlerts();
+  const guest = useIsGuest();
   const [located, setLocated] = useState<string | null>(null);
 
   function locate(id: string) {
@@ -29,14 +31,16 @@ export function Alerts() {
         art={<AlertArt />}
         actions={
           <>
-            <button
-              type="button"
-              disabled={a.scanning || !a.connected}
-              onClick={a.detect}
-              className="btn btn-dark"
-            >
-              {a.scanning ? "Scanning..." : "Run Anomaly Detection"}
-            </button>
+            {!guest && (
+              <button
+                type="button"
+                disabled={a.scanning || !a.connected}
+                onClick={a.detect}
+                className="btn btn-dark"
+              >
+                {a.scanning ? "Scanning..." : "Run Anomaly Detection"}
+              </button>
+            )}
             <SelectField
               id="status-filter"
               label="Filter by status"
@@ -57,6 +61,7 @@ export function Alerts() {
         Days when sales or units moved far from normal, judged against the same weekday in recent weeks.
       </PageHeader>
 
+      {guest && <Notice tone="info">{GUEST_READ_ONLY} Alerts were detected when the demo was built; acknowledging and dismissing are turned off.</Notice>}
       {a.error && <Notice tone="error">{a.error}</Notice>}
       {a.message && !a.error && <Notice tone="success">{a.message}</Notice>}
       <ConnectNotice>
@@ -91,7 +96,7 @@ export function Alerts() {
                 alert={alert}
                 located={located === alert.id}
                 busy={a.updating}
-                onStatus={(status) => a.setStatus(alert.id, status)}
+                onStatus={guest ? undefined : (status) => a.setStatus(alert.id, status)}
               />
             ))}
           </ul>

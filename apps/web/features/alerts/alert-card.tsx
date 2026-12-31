@@ -42,7 +42,8 @@ export function AlertCard({
   alert: AlertItem;
   located: boolean;
   busy: boolean;
-  onStatus: (status: AlertStatus) => void;
+  /** Left out for a read-only visitor: no acknowledge or dismiss buttons. */
+  onStatus?: (status: AlertStatus) => void;
 }) {
   const up = alert.evidence.direction === "spike" || alert.observed > alert.expected;
   const Arrow = up ? ArrowUp : ArrowDown;
@@ -112,7 +113,7 @@ export function AlertCard({
         {alert.evidence.baseline && <p className="mt-2 text-[14px] text-smoke">Expected: {alert.evidence.baseline}.</p>}
         {alert.evidence.note && <p className="mt-2 text-[14px] text-smoke">{alert.evidence.note}</p>}
       </div>
-      {open && (
+      {open && onStatus && (
         <div className="flex gap-2 lg:flex-col">
           <button type="button" disabled={busy} onClick={() => onStatus("acknowledged")} className="btn btn-sm btn-dark">
             Acknowledge

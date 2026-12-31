@@ -5,7 +5,9 @@ import Link from "next/link";
 import { Download, Printer } from "lucide-react";
 import { DailyColumns, ShareBars } from "@/components/charts";
 import { ConnectNotice } from "@/components/layout/connect-notice";
-import { FigureStrip, Notice, Panel, SelectField, TextField } from "@/components/ui";
+import { FigureStrip, Notice, Panel, SelectField, Tag, TextField } from "@/components/ui";
+import { QuickRanges } from "@/features/dashboard/filter-bar";
+import { historyNote } from "@/lib/data-range";
 import { formatMoney, plural, shortDate } from "@/lib/format";
 import { ChangeText, Ledger, Limitations, money, num, Pager, pct, Toggle, type Column } from "./parts";
 import type {
@@ -30,10 +32,19 @@ const SECTIONS: Array<{ value: Section; label: string }> = [
 ];
 
 export function Analytics() {
-  const [section, setSection] = useState<Section>("overview");
-  const a = useAnalytics<Context>(section);
-  const d = a.data;
+  const a = useAnalytics();
+  const view = a.view;
+  const d: Context | null = view?.data ?? null;
   const f = a.filters;
+  const label = SECTIONS.find((s) => s.value === a.section)!.label.toLowerCase();
+  // Category and region lists come with every answer; keep the last ones while a section loads,
+  // so a chosen filter stays in its list.
+  const [lists, setLists] = useState<Context["filters"]>({ categories: [], regions: [] });
+  if (d && d.filters !== lists && (d.filters.categories.join() !== lists.categories.join()
+    || d.filters.regions.join() !== lists.regions.join())) {
+    setLists(d.filters);
+  }
+  const note = f ? historyNote(f.start, a.dataRange) : null;
 
   return (
     <>
@@ -48,68 +59,100 @@ export function Analytics() {
             </p>
           )}
         </div>
-        <Link href={`/report?${filtersQuery(f)}`} className="btn btn-line">
-          <Printer className="h-[18px] w-[18px]" aria-hidden="true" />
-          Printable report
-        </Link>
+        {f && (
+          <Link href={`/report?${filtersQuery(f)}`} className="btn btn-line">
+            <Printer className="h-[18px] w-[18px]" aria-hidden="true" />
+            Printable report
+          </Link>
+        )}
       </header>
 
-      <Toggle label="Section" value={section} options={SECTIONS} onChange={setSection} />
+      <Toggle label="Section" value={a.section} options={SECTIONS} onChange={a.setSection} />
 
-      <section aria-label="Filters" className="flex flex-wrap items-end gap-x-4 gap-y-4">
-        <TextField id="a-start" label="Start (inclusive)" type="date" value={f.start}
-          onChange={(e) => a.setFilters({ start: e.target.value })} className="min-w-[140px] flex-1" />
-        <TextField id="a-end" label="End (exclusive)" type="date" value={f.end}
-          onChange={(e) => a.setFilters({ end: e.target.value })} className="min-w-[140px] flex-1" />
-        <SelectField id="a-category" label="Category" value={f.category}
-          onChange={(e) => a.setFilters({ category: e.target.value })}
-          options={[{ value: "all", label: "All categories" }, ...(d?.filters.categories ?? [])]}
-          className="min-w-[160px] flex-1" />
-        {(d?.filters.regions.length ?? 0) > 0 && (
-          <SelectField id="a-region" label="Region" value={f.region}
-            onChange={(e) => a.setFilters({ region: e.target.value })}
-            options={[{ value: "all", label: "All regions" }, ...(d?.filters.regions ?? [])]}
+      {f && (
+        <section aria-label="Filters" className="flex flex-wrap items-end gap-x-4 gap-y-4">
+          <QuickRanges start={f.start} end={f.end} first={a.dataRange?.first} last={a.dataRange?.last}
+            onChange={(r) => a.setFilters(r)} />
+          <TextField id="a-start" label="Start (inclusive)" type="date" value={f.start}
+            onChange={(e) => a.setFilters({ start: e.target.value })} className="min-w-[140px] flex-1" />
+          <TextField id="a-end" label="End (exclusive)" type="date" value={f.end}
+            onChange={(e) => a.setFilters({ end: e.target.value })} className="min-w-[140px] flex-1" />
+          <SelectField id="a-category" label="Category" value={f.category}
+            onChange={(e) => a.setFilters({ category: e.target.value })}
+            options={[{ value: "all", label: "All categories" }, ...withChosen(lists.categories, f.category)]}
             className="min-w-[160px] flex-1" />
-        )}
-        <SelectField id="a-compare" label="Compare with" value={f.compare}
-          onChange={(e) => a.setFilters({ compare: e.target.value as typeof f.compare })}
-          options={[
-            { value: "previous", label: "Previous period" },
-            { value: "yoy", label: "Same dates last year" },
-            { value: "none", label: "No comparison" },
-          ]}
-          className="min-w-[170px] flex-1" />
-      </section>
+          {(lists.regions.length > 0 || f.region !== "all") && (
+            <SelectField id="a-region" label="Region" value={f.region}
+              onChange={(e) => a.setFilters({ region: e.target.value })}
+              options={[{ value: "all", label: "All regions" }, ...withChosen(lists.regions, f.region)]}
+              className="min-w-[160px] flex-1" />
+          )}
+          <SelectField id="a-compare" label="Compare with" value={f.compare}
+            onChange={(e) => a.setFilters({ compare: e.target.value as typeof f.compare })}
+            options={[
+              { value: "previous", label: "Previous period" },
+              { value: "yoy", label: "Same dates last year" },
+              { value: "none", label: "No comparison" },
+            ]}
+            className="min-w-[170px] flex-1" />
+        </section>
+      )}
 
       {a.error && <Notice tone="error">{a.error}</Notice>}
+      {a.queryError && (
+        <Notice
+          tone="error"
+          action={
+            <button type="button" onClick={() => void a.reload()} disabled={a.loading}
+              className="shrink-0 font-semibold underline underline-offset-4">
+              Try again
+            </button>
+          }
+        >
+          Couldn&rsquo;t load the {label} figures. {a.queryError}
+        </Notice>
+      )}
       <ConnectNotice>Finish store setup and load some orders, and your analytics will appear here.</ConnectNotice>
 
-      {a.connected && d && (
+      {a.connected && !view && a.loading && !a.queryError && (
+        <p role="status" className="text-[15px] text-smoke">Loading the {label} figures...</p>
+      )}
+
+      {a.connected && view && f && (
         <div className={`space-y-6 transition-opacity duration-200 ${a.loading ? "opacity-60" : ""}`} aria-busy={a.loading}>
-          {d.comparison && (
+          {view.data.comparison && (
             <p className="text-[14px] text-smoke">
-              Compared with {d.comparison.start} to {d.comparison.end_exclusive} (end exclusive).
+              {view.data.period.start} to {view.data.period.end_exclusive} compared with {view.data.comparison.start} to{" "}
+              {view.data.comparison.end_exclusive} (end exclusive).
             </p>
           )}
-          {section === "overview" && <OverviewView d={d as Overview} />}
-          {section === "revenue" && (
-            <RevenueView d={d as Revenue} granularity={f.granularity}
+          {note && <p className="text-[14px] text-smoke">{note}</p>}
+          {view.section === "overview" && <OverviewView d={view.data} />}
+          {view.section === "revenue" && (
+            <RevenueView d={view.data} granularity={f.granularity} focus={a.focus}
+              categoryFiltered={f.category !== "all"}
               onGranularity={(g) => a.setFilters({ granularity: g })}
               onExport={a.exportCsv} exporting={a.exporting} />
           )}
-          {section === "customers" && <CustomersView d={d as CustomersSection} />}
-          {section === "products" && (
-            <ProductsView d={d as ProductsSection} table={a.table} limit={a.limit} onTable={a.setTable}
+          {view.section === "customers" && <CustomersView d={view.data} />}
+          {view.section === "products" && (
+            <ProductsView d={view.data} table={a.table} limit={a.limit} onTable={a.setTable}
               onExport={() => a.exportCsv("products")} exporting={a.exporting} />
           )}
-          {section === "orders" && (
-            <OrdersView d={d as OrdersSection} onExport={() => a.exportCsv("regions")} exporting={a.exporting} />
+          {view.section === "orders" && (
+            <OrdersView d={view.data} regionFiltered={f.region !== "all"}
+              onExport={() => a.exportCsv("regions")} exporting={a.exporting} />
           )}
-          <Limitations items={d.limitations} />
+          <Limitations items={view.data.limitations} />
         </div>
       )}
     </>
   );
+}
+
+/** A select's options, with the chosen value kept even if the latest list lacks it (a link's filter). */
+function withChosen(options: string[], chosen: string) {
+  return chosen !== "all" && !options.includes(chosen) ? [...options, chosen] : options;
 }
 
 function ExportButton({ onClick, busy, children = "Export CSV" }: { onClick: () => void; busy: boolean; children?: string }) {
@@ -138,9 +181,9 @@ function OverviewView({ d }: { d: Overview }) {
       <Panel title="Quality of sales">
         <FigureStrip items={[
           { label: "Discount rate", value: <>{pct(m.discount_rate)}<ChangeText change={c.discount_rate} invert /></> },
-          { label: "Refund rate", value: <>{pct(m.refund_rate)}<ChangeText change={c.refund_rate} invert /></> },
+          { label: "Refund rate", value: <>{pct(m.refund_rate)}<ChangeText change={c.refund_rate} invert from={pct} /></> },
           { label: "Return rate (units)", value: <>{pct(m.return_rate)}<ChangeText change={c.return_rate} invert /></> },
-          { label: "Cancellation rate", value: <>{pct(m.cancellation_rate)}<ChangeText change={c.cancellation_rate} invert /></> },
+          { label: "Cancellation rate", value: <>{pct(m.cancellation_rate)}<ChangeText change={c.cancellation_rate} invert from={pct} /></> },
         ]} />
       </Panel>
       <div className="grid gap-6 xl:grid-cols-2">
@@ -168,11 +211,21 @@ function OverviewView({ d }: { d: Overview }) {
   );
 }
 
-function categoryColumns(cur: string): Column<CategoryRow>[] {
+function categoryColumns(cur: string, focus?: string, categoryFiltered = false): Column<CategoryRow>[] {
   return [
-    { key: "c", label: "Category", render: (r) => <span className="font-semibold">{r.category}</span> },
+    {
+      key: "c", label: "Category",
+      render: (r) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{r.category}</span>
+          {r.category === focus && <Tag tone="warn">From the insight</Tag>}
+        </span>
+      ),
+    },
     { key: "n", label: "Net sales", numeric: true, render: (r) => money(r.net_sales_minor, cur) },
-    { key: "s", label: "Share", numeric: true, render: (r) => pct(r.share_of_net) },
+    // With a category filter the table holds that category only; its share is the deliberately
+    // broader comparison, against every category.
+    { key: "s", label: categoryFiltered ? "Share of all categories" : "Share", numeric: true, render: (r) => pct(r.share_of_net) },
     { key: "g", label: "Growth", numeric: true, render: (r) => (r.growth_pct == null ? "—" : `${r.growth_pct > 0 ? "+" : ""}${r.growth_pct.toFixed(1)}%`) },
     { key: "o", label: "Orders", numeric: true, render: (r) => num(r.orders) },
     { key: "r", label: "Refund rate", numeric: true, render: (r) => pct(r.refund_rate) },
@@ -180,17 +233,31 @@ function categoryColumns(cur: string): Column<CategoryRow>[] {
   ];
 }
 
-function RevenueView({ d, granularity, onGranularity, onExport, exporting }: {
+function RevenueView({ d, granularity, focus, categoryFiltered, onGranularity, onExport, exporting }: {
   d: Revenue;
   granularity: "day" | "week" | "month";
+  focus?: string;
+  categoryFiltered: boolean;
   onGranularity: (g: "day" | "week" | "month") => void;
   onExport: (name: "revenue" | "categories") => void;
   exporting: boolean;
 }) {
   const [active, setActive] = useState<string | null>(null);
   const cur = d.currency;
+  const m = d.metrics;
+  const c = d.changes ?? {};
   return (
     <>
+      {m && (
+        <Panel title="Net sales in this period">
+          <FigureStrip items={[
+            { label: "Net sales", value: <>{money(m.net_sales_minor, cur)}<ChangeText change={c.net_sales_minor} /></> },
+            { label: "Orders", value: <>{num(m.orders)}<ChangeText change={c.orders} /></> },
+            { label: "Average order", value: <>{money(m.aov_minor, cur)}<ChangeText change={c.aov_minor} /></> },
+            { label: "Units", value: <>{num(m.units)}<ChangeText change={c.units} /></> },
+          ]} />
+        </Panel>
+      )}
       <Panel
         title="Net sales over time"
         aside={
@@ -237,7 +304,8 @@ function RevenueView({ d, granularity, onGranularity, onExport, exporting }: {
         </Panel>
       </div>
       <Panel title="By category" aside={<ExportButton onClick={() => onExport("categories")} busy={exporting} />}>
-        <Ledger label="Revenue by category" rows={d.by_category} rowKey={(r) => r.category} columns={categoryColumns(cur)} />
+        <Ledger label="Revenue by category" rows={d.by_category} rowKey={(r) => r.category}
+          columns={categoryColumns(cur, focus, categoryFiltered)} />
       </Panel>
     </>
   );
@@ -255,7 +323,7 @@ function CustomersView({ d }: { d: CustomersSection }) {
       <Panel title="Customers in this period">
         <FigureStrip items={[
           { label: "Customers", value: <>{num(m.customers)}<ChangeText change={c.customers} /></> },
-          { label: "New", value: <>{num(m.new_customers)}<ChangeText change={c.new_customers} /></> },
+          { label: "New", value: <>{num(m.new_customers)}<ChangeText change={c.new_customers} from={(v) => num(v)} /></> },
           { label: "Returning", value: <>{num(m.returning_customers)}<ChangeText change={c.returning_customers} /></> },
           { label: "Repeat purchase rate", value: pct(m.repeat_purchase_rate) },
           { label: "Orders with a customer id", value: pct(m.identified_order_share) },
@@ -367,7 +435,12 @@ function ProductsView({ d, table, limit, onTable, onExport, exporting }: {
   );
 }
 
-function OrdersView({ d, onExport, exporting }: { d: OrdersSection; onExport: () => void; exporting: boolean }) {
+function OrdersView({ d, regionFiltered, onExport, exporting }: {
+  d: OrdersSection;
+  regionFiltered: boolean;
+  onExport: () => void;
+  exporting: boolean;
+}) {
   const m = d.metrics;
   const c = d.changes ?? {};
   const cur = d.currency;
@@ -377,7 +450,7 @@ function OrdersView({ d, onExport, exporting }: { d: OrdersSection; onExport: ()
         <FigureStrip items={[
           { label: "Eligible orders", value: <>{num(m.orders)}<ChangeText change={c.orders} /></> },
           { label: "Placed (all statuses)", value: num(m.orders_placed) },
-          { label: "Cancellation rate", value: <>{pct(m.cancellation_rate)}<ChangeText change={c.cancellation_rate} invert /></> },
+          { label: "Cancellation rate", value: <>{pct(m.cancellation_rate)}<ChangeText change={c.cancellation_rate} invert from={pct} /></> },
           { label: "Items per order", value: num(m.units_per_order, 2) },
           { label: "Orders with a refund", value: pct(m.refunded_order_rate) },
         ]} />
@@ -395,7 +468,7 @@ function OrdersView({ d, onExport, exporting }: { d: OrdersSection; onExport: ()
           <Ledger label="Regions" rows={d.regions} rowKey={(r) => r.region} columns={[
             { key: "r", label: "Region", render: (r) => <span className="font-semibold">{r.region}</span> },
             { key: "n", label: "Net sales", numeric: true, render: (r) => money(r.net_sales_minor, cur) },
-            { key: "s", label: "Share", numeric: true, render: (r) => pct(r.share_of_net) },
+            { key: "s", label: regionFiltered ? "Share of all regions" : "Share", numeric: true, render: (r) => pct(r.share_of_net) },
             { key: "o", label: "Orders", numeric: true, render: (r) => num(r.orders) },
             { key: "a", label: "Average order", numeric: true, render: (r) => money(r.aov_minor, cur) },
             { key: "c", label: "Cancellations", numeric: true, render: (r) => pct(r.cancellation_rate) },

@@ -111,4 +111,33 @@ describe("useQuery", () => {
     await act(() => result.current.reload());
     expect(result.current).toMatchObject({ data: "good", error: "offline" });
   });
+
+  it("a failed load for a new key never shows the old key's data (keepPrevious or not)", async () => {
+    const load = (k: string) => async () => {
+      if (k === "b") throw new Error("Server error");
+      return { section: k };
+    };
+    const { result, rerender } = renderHook(({ k }) => useQuery(k, load(k), { keepPrevious: true }), {
+      initialProps: { k: "a" },
+    });
+    await waitFor(() => expect(result.current.data).toEqual({ section: "a" }));
+    rerender({ k: "b" });
+    await waitFor(() => expect(result.current.error).toBe("Server error"));
+    expect(result.current.data).toBeNull();
+  });
+
+  it("keepPrevious can be limited to keys holding the same kind of data", async () => {
+    const pending = deferred<string>();
+    const load = (k: string) => () => (k.startsWith("rev") ? pending.promise : Promise.resolve(k));
+    const same = (a: string, b: string) => a.split(":")[0] === b.split(":")[0];
+    const { result, rerender } = renderHook(({ k }) => useQuery(k, load(k), { keepPrevious: same }), {
+      initialProps: { k: "over:1" },
+    });
+    await waitFor(() => expect(result.current.data).toBe("over:1"));
+    rerender({ k: "over:2" });
+    await waitFor(() => expect(result.current.data).toBe("over:2"));
+    rerender({ k: "rev:1" }); // another kind: not kept while loading
+    expect(result.current.data).toBeNull();
+    expect(result.current.loading).toBe(true);
+  });
 });

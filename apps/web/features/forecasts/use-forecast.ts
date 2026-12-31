@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiRequest, queryString } from "@/lib/api";
 import { waitForJob, type Job } from "@/lib/jobs";
 import { useSession } from "@/lib/session";
+import { useIsGuest } from "@/lib/use-me";
 import { useAction } from "@/lib/use-action";
 import { useQuery } from "@/lib/use-query";
 import type { ForecastRun, Horizon, ScopeType } from "./types";
@@ -36,8 +37,10 @@ export function useForecast() {
       )
   );
 
+  const guest = useIsGuest();
   const generating = useAction();
-  const ready = connected && (scopeType === "store" || (name.trim() !== "" && name.trim() === settledName));
+  // A guest can't write, so the request would only come back 403: never offer it.
+  const ready = connected && !guest && (scopeType === "store" || (name.trim() !== "" && name.trim() === settledName));
   const generate = () =>
     generating.run(async () => {
       const job = await apiRequest<Job>(`/stores/${storeId}/forecast-runs`, token, {

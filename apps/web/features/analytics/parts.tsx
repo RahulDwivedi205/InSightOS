@@ -10,16 +10,30 @@ export interface Change {
   pct: number | null;
 }
 
-/** "+12.3%" against the comparison period, or nothing when there is none. */
-export function ChangeText({ change, invert = false }: { change?: Change | null; invert?: boolean }) {
+/** "+12.3%" against the comparison period, or nothing when there is none. With `from`, the
+    comparison period's own value too ("from 3.2%"), as the insights quote it. */
+export function ChangeText({
+  change,
+  invert = false,
+  from,
+}: {
+  change?: Change | null;
+  invert?: boolean;
+  from?: (previous: number) => string;
+}) {
   if (!change || change.pct == null) return null;
   const good = invert ? change.pct < 0 : change.pct > 0;
   const tone = change.pct === 0 ? "text-smoke" : good ? "text-moss" : "text-crimson";
   return (
-    <span className={`ml-1.5 text-[13px] font-semibold ${tone}`}>
-      {change.pct > 0 ? "+" : ""}
-      {change.pct.toFixed(1)}%
-    </span>
+    <>
+      <span className={`ml-1.5 text-[13px] font-semibold ${tone}`}>
+        {change.pct > 0 ? "+" : ""}
+        {change.pct.toFixed(1)}%
+      </span>
+      {from && change.previous != null && (
+        <span className="ml-1.5 text-[13px] font-normal text-smoke">from {from(change.previous)}</span>
+      )}
+    </>
   );
 }
 

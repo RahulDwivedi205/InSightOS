@@ -3,6 +3,7 @@
 import { DrawersArt } from "@/components/graphics/illustrations";
 import { ConnectNotice } from "@/components/layout/connect-notice";
 import { Notice, PageHeader } from "@/components/ui";
+import { GUEST_READ_ONLY, useIsGuest } from "@/lib/use-me";
 import { ImportList } from "./import-list";
 import { Retention } from "./retention";
 import { StoreForm } from "./store-form";
@@ -11,6 +12,7 @@ import { useSettings } from "./use-settings";
 
 export function Settings() {
   const { data, error, message, busy, saveStore, removeImport, deleteWorkspace } = useSettings();
+  const guest = useIsGuest();
 
   function confirmRemove(id: string) {
     if (window.confirm("Remove this import and recompute store metrics?")) removeImport(id);
@@ -34,16 +36,17 @@ export function Settings() {
       {message && <Notice tone="success">{message}</Notice>}
       <ConnectNotice>There is no store in this browser yet. Set one up to manage it here.</ConnectNotice>
 
+      {guest && <Notice tone="info">{GUEST_READ_ONLY} Store settings, the team, imports and the workspace are shown read-only.</Notice>}
       {data && (
         <>
           {/* Keyed by version, so after a save or a conflict the form shows the stored values. */}
-          <StoreForm key={`${data.store.id}-${data.store.version}`} store={data.store} busy={busy} onSave={saveStore} />
-          <Team workspaceId={data.store.workspace_id} />
-          <ImportList imports={data.imports} busy={busy} onRemove={confirmRemove} />
+          {!guest && <StoreForm key={`${data.store.id}-${data.store.version}`} store={data.store} busy={busy} onSave={saveStore} />}
+          {!guest && <Team workspaceId={data.store.workspace_id} />}
+          <ImportList imports={data.imports} busy={busy} onRemove={guest ? undefined : confirmRemove} />
         </>
       )}
       <Retention />
-      {data && (
+      {data && !guest && (
         <section className="flex flex-wrap items-center justify-between gap-6 rounded-panel bg-pink p-5 sm:p-7">
           <div className="max-w-xl">
             <h2 className="title text-[21px]">Delete this workspace</h2>
