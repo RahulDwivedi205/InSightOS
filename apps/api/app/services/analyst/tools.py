@@ -284,3 +284,78 @@ def tool_get_data_status(db: Session, store: Store) -> dict[str, Any]:
         "max_date": max_d.isoformat() if max_d else None,
         "latest_import_status": latest_imp.status if latest_imp else None,
     }
+
+
+# --- Business analytics, customer and inventory tools (read-only, same facts as the screens) ---
+
+def _facts(db: Session, store: Store):
+    from app.services.analytics.facts import get_facts
+
+    return get_facts(db, store)
+
+
+def tool_get_business_metrics(
+    db: Session, store: Store, start: date, end_exclusive: date, category: str | None = None,
+    region: str | None = None,
+) -> dict[str, Any]:
+    """Totals the Analytics overview shows: sales, customers, rates and, when costs were imported, profit."""
+    from app.services.analytics import metrics as m
+
+    f = _facts(db, store)
+    scope = m.Scope(start, end_exclusive, category, region)
+    return {
+        "tool": "get_business_metrics",
+        "query_id": _qid(),
+        "calculated_at": _now_iso(),
+        "data_version": store.data_version,
+        "start": start.isoformat(),
+        "end_exclusive": end_exclusive.isoformat(),
+        "category": category,
+        "region": region,
+        "available": {"costs": f.has_costs, "regions": f.has_regions, "customers": f.has_customers},
+        "metrics": m.totals(f, scope),
+    }
+
+
+def tool_category_breakdown(db: Session, store: Store, start: date, end_exclusive: date) -> dict[str, Any]:
+    from app.services.analytics import metrics as m
+
+    f = _facts(db, store)
+    scope = m.Scope(start, end_exclusive)
+    return {
+        "tool": "category_breakdown",
+        "query_id": _qid(),
+        "calculated_at": _now_iso(),
+        "data_version": store.data_version,
+        "start": start.isoformat(),
+        "end_exclusive": end_exclusive.isoformat(),
+        "items": m.category_table(f, scope, scope.shifted("previous")),
+    }
+
+
+def tool_customer_segments(db: Session, store: Store) -> dict[str, Any]:
+    from app.services.intelligence import customer_segments
+
+    return {"tool": "customer_segments", "query_id": _qid(), "calculated_at": _now_iso(),
+            "data_version": store.data_version, **customer_segments(db, store)}
+
+
+def tool_inventory_status(db: Session, store: Store) -> dict[str, Any]:
+    from app.services.intelligence import inventory
+
+    return {"tool": "inventory_status", "query_id": _qid(), "calculated_at": _now_iso(),
+            "data_version": store.data_version, **inventory(db, store)}
+
+
+def tool_basket_rules(db: Session, store: Store, limit: int = 5) -> dict[str, Any]:
+    from app.services.intelligence import basket_rules
+
+    return {"tool": "basket_rules", "query_id": _qid(), "calculated_at": _now_iso(),
+            "data_version": store.data_version, **basket_rules(db, store, limit=limit)}
+
+
+def tool_get_insights(db: Session, store: Store) -> dict[str, Any]:
+    from app.services.insights import build_insights
+
+    return {"tool": "get_insights", "query_id": _qid(), "calculated_at": _now_iso(),
+            "data_version": store.data_version, **build_insights(db, store)}
