@@ -4,7 +4,7 @@ Changing anything that alters predictions must bump PIPELINE_VERSION, so stored 
 selections and benchmark reports stay attributable to the exact pipeline that produced them.
 """
 
-PIPELINE_VERSION = "fc-2.0.0"
+PIPELINE_VERSION = "fc-2.1.0"
 ANOMALY_VERSION = "an-2.0.0"
 SEED = 20261228
 

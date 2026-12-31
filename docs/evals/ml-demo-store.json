@@ -1,0 +1,2296 @@
+{
+  "eval": "ml-demo-store",
+  "dataset": {
+    "generator": "demo-store-1.0.0",
+    "seed": 20261231,
+    "start": "2025-06-28",
+    "end": "2026-12-27",
+    "orders": 50121,
+    "lines": 114543,
+    "refunds": 5229,
+    "products": 500
+  },
+  "environment": {
+    "python": "3.14.3",
+    "numpy": "2.5.5",
+    "xgboost": "3.5.0"
+  },
+  "forecasting": {
+    "levels": {
+      "store": {
+        "series": 1,
+        "champion": "ets_weekly",
+        "strongest_baseline": "ets_weekly",
+        "gate": [
+          "WAPE gain 4.2% < required 10%."
+        ],
+        "calibrated": false,
+        "test_coverage": 0.6303,
+        "candidates": {
+          "last_value": {
+            "wape": 0.2217,
+            "mae": 82.3033,
+            "rmse": 103.956,
+            "mase": 1.4654,
+            "bias": -0.1179,
+            "coverage": 0.5924
+          },
+          "seasonal_naive": {
+            "wape": 0.2067,
+            "mae": 76.7156,
+            "rmse": 100.8043,
+            "mase": 1.3659,
+            "bias": -0.0188,
+            "coverage": 0.6303
+          },
+          "mean_7": {
+            "wape": 0.2025,
+            "mae": 75.1561,
+            "rmse": 98.6941,
+            "mase": 1.3381,
+            "bias": -0.0144,
+            "coverage": 0.5924
+          },
+          "seasonal_mean_4": {
+            "wape": 0.1915,
+            "mae": 71.1078,
+            "rmse": 91.6502,
+            "mase": 1.2661,
+            "bias": -0.0211,
+            "coverage": 0.8389
+          },
+          "ets_weekly": {
+            "wape": 0.1868,
+            "mae": 69.3493,
+            "rmse": 90.4261,
+            "mase": 1.2347,
+            "bias": -0.0234,
+            "coverage": 0.6303
+          },
+          "xgboost_pooled": {
+            "wape": 0.1789,
+            "mae": 66.4236,
+            "rmse": 89.7969,
+            "mase": 1.1827,
+            "bias": -0.0057,
+            "coverage": 0.6825
+          }
+        }
+      },
+      "category": {
+        "series": 10,
+        "champion": "xgboost_pooled",
+        "strongest_baseline": "ets_weekly",
+        "gate": [
+          "Passed: WAPE and bias gates met."
+        ],
+        "calibrated": true,
+        "test_coverage": 0.8137,
+        "candidates": {
+          "last_value": {
+            "wape": 0.3442,
+            "mae": 12.7782,
+            "rmse": 18.0136,
+            "mase": 1.1739,
+            "bias": -0.1179,
+            "coverage": 0.7732
+          },
+          "seasonal_naive": {
+            "wape": 0.3416,
+            "mae": 12.6801,
+            "rmse": 17.7742,
+            "mase": 1.1649,
+            "bias": -0.0188,
+            "coverage": 0.754
+          },
+          "mean_7": {
+            "wape": 0.2953,
+            "mae": 10.9607,
+            "rmse": 15.6439,
+            "mase": 1.0069,
+            "bias": -0.0144,
+            "coverage": 0.7602
+          },
+          "seasonal_mean_4": {
+            "wape": 0.2854,
+            "mae": 10.5955,
+            "rmse": 14.8406,
+            "mase": 0.9734,
+            "bias": -0.0211,
+            "coverage": 0.8116
+          },
+          "ets_weekly": {
+            "wape": 0.2834,
+            "mae": 10.5217,
+            "rmse": 14.839,
+            "mase": 0.9666,
+            "bias": -0.0234,
+            "coverage": 0.764
+          },
+          "xgboost_pooled": {
+            "wape": 0.2494,
+            "mae": 9.2573,
+            "rmse": 12.9412,
+            "mase": 0.8505,
+            "bias": 0.0157,
+            "coverage": 0.8137
+          }
+        }
+      },
+      "sku": {
+        "series": 289,
+        "champion": "ets_weekly",
+        "strongest_baseline": "ets_weekly",
+        "gate": [
+          "WAPE gain -10.8% < required 10%.",
+          "|bias| 23.8% > 10%."
+        ],
+        "calibrated": true,
+        "test_coverage": 0.793,
+        "candidates": {
+          "last_value": {
+            "wape": 0.9774,
+            "mae": 1.169,
+            "rmse": 2.2988,
+            "mase": 1.0854,
+            "bias": -0.1188,
+            "coverage": 0.7864
+          },
+          "seasonal_naive": {
+            "wape": 0.9906,
+            "mae": 1.1847,
+            "rmse": 2.3027,
+            "mase": 1.1001,
+            "bias": -0.0174,
+            "coverage": 0.7919
+          },
+          "mean_7": {
+            "wape": 0.8538,
+            "mae": 1.0211,
+            "rmse": 1.85,
+            "mase": 0.9481,
+            "bias": -0.0133,
+            "coverage": 0.7884
+          },
+          "seasonal_mean_4": {
+            "wape": 0.8608,
+            "mae": 1.0295,
+            "rmse": 1.8603,
+            "mase": 0.9559,
+            "bias": -0.0194,
+            "coverage": 0.8023
+          },
+          "ets_weekly": {
+            "wape": 0.8513,
+            "mae": 1.0181,
+            "rmse": 1.8234,
+            "mase": 0.9454,
+            "bias": -0.0177,
+            "coverage": 0.793
+          },
+          "xgboost_pooled": {
+            "wape": 0.9433,
+            "mae": 1.1283,
+            "rmse": 1.7129,
+            "mase": 1.0476,
+            "bias": 0.2377,
+            "coverage": 0.8325
+          }
+        }
+      }
+    },
+    "split": {
+      "first_date": "2025-06-28",
+      "last_date": "2026-12-27",
+      "days": 548,
+      "test_start": "2026-09-09",
+      "validation_origins": [
+        "2026-08-12",
+        "2026-08-19",
+        "2026-08-26",
+        "2026-09-02"
+      ],
+      "test_origins": [
+        "2026-09-09",
+        "2026-09-16",
+        "2026-09-23",
+        "2026-09-30",
+        "2026-10-07",
+        "2026-10-14",
+        "2026-10-21",
+        "2026-10-28",
+        "2026-11-04",
+        "2026-11-11",
+        "2026-11-18",
+        "2026-11-25",
+        "2026-12-02",
+        "2026-12-09",
+        "2026-12-16",
+        "2026-12-23"
+      ]
+    },
+    "seconds": 13.3
+  },
+  "anomalies": {
+    "labels": [
+      {
+        "date": "2026-05-26",
+        "kind": "drop",
+        "metric": "net_sales_minor",
+        "scope": "store all",
+        "days": 1,
+        "detected": true,
+        "by": [
+          "baseline"
+        ],
+        "note": "Checkout outage: most of the day's orders never happened."
+      },
+      {
+        "date": "2026-08-01",
+        "kind": "spike",
+        "metric": "net_sales_minor",
+        "scope": "store all",
+        "days": 1,
+        "detected": true,
+        "by": [
+          "baseline",
+          "rate_monitor"
+        ],
+        "note": "A social post went viral."
+      },
+      {
+        "date": "2026-12-17",
+        "kind": "drop",
+        "metric": "net_sales_minor",
+        "scope": "store all",
+        "days": 1,
+        "detected": true,
+        "by": [
+          "baseline"
+        ],
+        "note": "Payment provider degraded for most of the day."
+      },
+      {
+        "date": "2026-11-22",
+        "kind": "cancellation_spike",
+        "metric": "cancellation_rate",
+        "scope": "store all",
+        "days": 1,
+        "detected": true,
+        "by": [
+          "rate_monitor"
+        ],
+        "note": "A courier strike: many orders cancelled."
+      },
+      {
+        "date": "2026-05-27",
+        "kind": "stockout",
+        "metric": "units",
+        "scope": "sku KL-06094",
+        "days": 12,
+        "detected": false,
+        "by": [],
+        "note": "Supplier delay: out of stock, so no sales.",
+        "why_missed": "Not monitored: the detectors watch store and category totals and store-wide rates; a single product's sales stopping is visible in the inventory and product screens, not as an alert."
+      },
+      {
+        "date": "2026-11-03",
+        "kind": "refund_spike",
+        "metric": "refund_rate",
+        "scope": "sku KL-09074",
+        "days": 21,
+        "detected": false,
+        "by": [],
+        "note": "A defective batch: most units of it were returned."
+      }
+    ],
+    "recall": 0.667,
+    "alerts_total": 145,
+    "alerts_matching_a_label": 8,
+    "unlabeled_alerts": {
+      "total": 137,
+      "on_festival_or_promotion_days": 35,
+      "on_ordinary_days": 102,
+      "by_source": {
+        "baseline \u00b7 net_sales_minor \u00b7 category": {
+          "ordinary": 52,
+          "festival_or_promotion": 11
+        },
+        "baseline \u00b7 net_sales_minor \u00b7 store": {
+          "ordinary": 1,
+          "festival_or_promotion": 1
+        },
+        "baseline \u00b7 units \u00b7 category": {
+          "ordinary": 46,
+          "festival_or_promotion": 13
+        },
+        "rate_monitor \u00b7 cancellation_rate \u00b7 store": {
+          "ordinary": 0,
+          "festival_or_promotion": 3
+        },
+        "rate_monitor \u00b7 order_count \u00b7 store": {
+          "ordinary": 0,
+          "festival_or_promotion": 7
+        },
+        "rate_monitor \u00b7 refund_rate \u00b7 sku": {
+          "ordinary": 3,
+          "festival_or_promotion": 0
+        }
+      },
+      "list": [
+        {
+          "date": "2025-12-22",
+          "metric": "net_sales_minor",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "baseline",
+          "score": 5.34,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-05-12",
+          "metric": "net_sales_minor",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "baseline",
+          "score": 5.04,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-23",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 6.35,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-31",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 5.66,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-06",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 6.92,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-20",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 8.45,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-10-17",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 8.55,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-12-16",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 9.75,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-09-28",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 5.3,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-03-23",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 6.25,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-04-06",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 5.24,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-22",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 7.45,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-07-07",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 5.77,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-10-10",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 5.36,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-12-16",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Apparel",
+          "detector": "baseline",
+          "score": 8.08,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-25",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 5.88,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-09",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 6.85,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-01",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 5.2,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-09-11",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 6.64,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 10.12,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-08",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 6.97,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-22",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 13.07,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-25",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 5.73,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-09",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 5.35,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-04-17",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 7.08,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-04-24",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 5.08,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-05-26",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 5.25,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-07-05",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 7.51,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Beauty & Personal Care",
+          "detector": "baseline",
+          "score": 7.1,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-07-29",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.2,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-02",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 8.14,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-07",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.84,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-09-06",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 9.15,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-03",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.7,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-10",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.01,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2025-12-16",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 25.18,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 6.58,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-06",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.0,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-07-29",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 6.26,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-16",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 9.5,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.81,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-19",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Bedding & Bath",
+          "detector": "baseline",
+          "score": 5.21,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-07-30",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 5.22,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-09-16",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 6.57,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-02-07",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 5.49,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-02-28",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 7.13,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-21",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 7.87,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-28",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 6.28,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 5.65,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-09-16",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 7.31,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-01-04",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 7.07,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-02-07",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Electronics Accessories",
+          "detector": "baseline",
+          "score": 6.37,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-05-20",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 5.04,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 7.05,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-01-11",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 6.22,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 5.9,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-29",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 7.76,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-10-25",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 5.01,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Fitness",
+          "detector": "baseline",
+          "score": 12.67,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-11-09",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Footwear",
+          "detector": "baseline",
+          "score": 5.03,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-02-04",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Footwear",
+          "detector": "baseline",
+          "score": 6.03,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-04-05",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Footwear",
+          "detector": "baseline",
+          "score": 6.29,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-12",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Footwear",
+          "detector": "baseline",
+          "score": 5.18,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-12",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Footwear",
+          "detector": "baseline",
+          "score": 6.23,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-01-02",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Footwear",
+          "detector": "baseline",
+          "score": 7.09,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-07-27",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 6.79,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-10",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.1,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-28",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 6.3,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-02-04",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 9.51,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-19",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.97,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-04-05",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.26,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-04-20",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.13,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-20",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.0,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-07-27",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 11.0,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 7.45,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-09-26",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.48,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-03",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.87,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.68,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-27",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 7.25,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-12-28",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.54,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-02-04",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.85,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-20",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.46,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-07-27",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.56,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 6.49,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-03",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.67,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-06",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 7.62,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-23",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Home Decor",
+          "detector": "baseline",
+          "score": 5.72,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-09-27",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.48,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-02-21",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.88,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-04",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.71,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-07-12",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.61,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-10-25",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.66,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.03,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-08",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.42,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-05-02",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 6.92,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-03",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 9.12,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-05",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 7.18,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-12",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.3,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-05-26",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.97,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-09-08",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.97,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-10-26",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 5.14,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-12-22",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Kitchen & Dining",
+          "detector": "baseline",
+          "score": 6.39,
+          "day_type": "festival"
+        },
+        {
+          "date": "2025-11-10",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 5.72,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-26",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 20.21,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-02",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 7.39,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-09",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 8.3,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-09-15",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 5.98,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-09-22",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 6.45,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-11",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 7.45,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 6.0,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-11-04",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 5.25,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-20",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 7.26,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-27",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 8.46,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 5.26,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-08-01",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 5.05,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Stationery",
+          "detector": "baseline",
+          "score": 8.77,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-04",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 5.06,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-07-07",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 5.09,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-07-16",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 5.62,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-11-30",
+          "metric": "net_sales_minor",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 6.06,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-03-30",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 7.64,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-05",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 7.1,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-11-15",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 7.77,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-12-17",
+          "metric": "units",
+          "scope_type": "category",
+          "scope_key": "Toys & Games",
+          "detector": "baseline",
+          "score": 5.51,
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2025-08-29",
+          "metric": "cancellation_rate",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 4.12,
+          "through": null,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2025-10-25",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.04,
+          "through": null,
+          "day_type": "festival"
+        },
+        {
+          "date": "2025-10-30",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.52,
+          "through": null,
+          "day_type": "festival"
+        },
+        {
+          "date": "2025-11-01",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 6.28,
+          "through": null,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-02-18",
+          "metric": "cancellation_rate",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 4.35,
+          "through": null,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-04-01",
+          "metric": "cancellation_rate",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.7,
+          "through": null,
+          "day_type": "promotion"
+        },
+        {
+          "date": "2026-05-26",
+          "metric": "refund_rate",
+          "scope_type": "sku",
+          "scope_key": "KL-00044",
+          "detector": "rate_monitor",
+          "score": 4.16,
+          "through": "2026-06-01",
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-06-03",
+          "metric": "refund_rate",
+          "scope_type": "sku",
+          "scope_key": "KL-04063",
+          "detector": "rate_monitor",
+          "score": 4.24,
+          "through": "2026-06-11",
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-10-10",
+          "metric": "refund_rate",
+          "scope_type": "sku",
+          "scope_key": "KL-04001",
+          "detector": "rate_monitor",
+          "score": 4.16,
+          "through": "2026-10-16",
+          "day_type": "ordinary"
+        },
+        {
+          "date": "2026-10-24",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.47,
+          "through": null,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-10-25",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.63,
+          "through": null,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-10-26",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.42,
+          "through": null,
+          "day_type": "festival"
+        },
+        {
+          "date": "2026-10-27",
+          "metric": "order_count",
+          "scope_type": "store",
+          "scope_key": "all",
+          "detector": "rate_monitor",
+          "score": 5.98,
+          "through": null,
+          "day_type": "festival"
+        }
+      ]
+    },
+    "seconds": 1.4
+  },
+  "segmentation": {
+    "customers": 9813,
+    "segments": [
+      {
+        "segment": "new",
+        "label": "New customers",
+        "customers": 621,
+        "median_recency_days": 13,
+        "median_frequency": 1.0,
+        "monetary_minor": 372903737,
+        "share_of_revenue": 0.0154
+      },
+      {
+        "segment": "inactive",
+        "label": "Inactive",
+        "customers": 4214,
+        "median_recency_days": 330,
+        "median_frequency": 1.0,
+        "monetary_minor": 6580753559,
+        "share_of_revenue": 0.2717
+      },
+      {
+        "segment": "at_risk",
+        "label": "At risk",
+        "customers": 847,
+        "median_recency_days": 110,
+        "median_frequency": 5.0,
+        "monetary_minor": 3500349586,
+        "share_of_revenue": 0.1445
+      },
+      {
+        "segment": "high_value",
+        "label": "High value",
+        "customers": 630,
+        "median_recency_days": 15,
+        "median_frequency": 21.0,
+        "monetary_minor": 8903007451,
+        "share_of_revenue": 0.3675
+      },
+      {
+        "segment": "loyal",
+        "label": "Loyal",
+        "customers": 824,
+        "median_recency_days": 20,
+        "median_frequency": 6.0,
+        "monetary_minor": 2721726001,
+        "share_of_revenue": 0.1124
+      },
+      {
+        "segment": "occasional",
+        "label": "Occasional",
+        "customers": 2677,
+        "median_recency_days": 72,
+        "median_frequency": 1.0,
+        "monetary_minor": 2145253153,
+        "share_of_revenue": 0.0886
+      }
+    ],
+    "kmeans": {
+      "features": [
+        "log1p(recency_days)",
+        "log1p(frequency)",
+        "log1p(monetary)"
+      ],
+      "standardized": true,
+      "k_searched": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "silhouette_by_k": {
+        "3": 0.3738,
+        "4": 0.4013,
+        "5": 0.384,
+        "6": 0.3299,
+        "7": 0.3255
+      },
+      "chosen_k": 4,
+      "profiles": [
+        {
+          "cluster": 0,
+          "customers": 2057,
+          "median_recency_days": 43,
+          "median_frequency": 11.0,
+          "median_monetary_minor": 5924815,
+          "dominant_rule_segment": "high_value",
+          "dominant_share": 0.306
+        },
+        {
+          "cluster": 1,
+          "customers": 5346,
+          "median_recency_days": 267,
+          "median_frequency": 1.0,
+          "median_monetary_minor": 623550,
+          "dominant_rule_segment": "inactive",
+          "dominant_share": 0.706
+        },
+        {
+          "cluster": 2,
+          "customers": 84,
+          "median_recency_days": 168,
+          "median_frequency": 1.0,
+          "median_monetary_minor": 0,
+          "dominant_rule_segment": "inactive",
+          "dominant_share": 0.476
+        },
+        {
+          "cluster": 3,
+          "customers": 2326,
+          "median_recency_days": 32,
+          "median_frequency": 1.0,
+          "median_monetary_minor": 727000,
+          "dominant_rule_segment": "occasional",
+          "dominant_share": 0.587
+        }
+      ]
+    },
+    "comparison": {
+      "rules_silhouette": 0.1692,
+      "kmeans_silhouette": 0.4013,
+      "rules_davies_bouldin": 1.3327,
+      "kmeans_davies_bouldin": 0.7929,
+      "adjusted_rand_index": 0.3873,
+      "chosen_for_product": "rules",
+      "why": "Rule segments are what a merchant can act on and explain; K-Means is reported to show how well they separate customers in RFM space."
+    }
+  },
+  "churn": {
+    "definition": "No eligible order in the 90 days after the snapshot, among customers who ordered within 365 days before it.",
+    "validation": "Time-based snapshots with no look-ahead: train T-270/-300/-330, model selection T-180, test T-90 (days before the last data day). Metrics are on the test snapshot.",
+    "rows": {
+      "train": 12397,
+      "selection": 6172,
+      "test": 7200
+    },
+    "churn_rate": {
+      "train": 0.6528,
+      "selection": 0.72,
+      "test": 0.7219
+    },
+    "features": [
+      "recency_days",
+      "frequency",
+      "monetary_minor_log",
+      "tenure_days",
+      "avg_gap_days",
+      "recency_gap_ratio",
+      "orders_last_90",
+      "orders_prev_90",
+      "aov_minor_log",
+      "refund_share",
+      "discount_share",
+      "categories"
+    ],
+    "models": [
+      {
+        "model": "recency_baseline",
+        "selection": {
+          "pr_auc": 0.8471,
+          "roc_auc": 0.696
+        },
+        "test": {
+          "roc_auc": 0.7238,
+          "pr_auc": 0.8612,
+          "brier": 0.2071,
+          "threshold": 0.1248,
+          "precision": 0.75,
+          "recall": 0.9465,
+          "f1": 0.8369
+        },
+        "calibration": [
+          {
+            "bin": "0.0-0.1",
+            "customers": 517,
+            "mean_predicted": 0.0524,
+            "observed_rate": 0.4449
+          },
+          {
+            "bin": "0.1-0.2",
+            "customers": 500,
+            "mean_predicted": 0.1482,
+            "observed_rate": 0.444
+          },
+          {
+            "bin": "0.2-0.3",
+            "customers": 475,
+            "mean_predicted": 0.251,
+            "observed_rate": 0.5432
+          },
+          {
+            "bin": "0.3-0.4",
+            "customers": 498,
+            "mean_predicted": 0.3489,
+            "observed_rate": 0.5723
+          },
+          {
+            "bin": "0.4-0.5",
+            "customers": 468,
+            "mean_predicted": 0.4525,
+            "observed_rate": 0.6453
+          },
+          {
+            "bin": "0.5-0.6",
+            "customers": 465,
+            "mean_predicted": 0.5511,
+            "observed_rate": 0.6344
+          },
+          {
+            "bin": "0.6-0.7",
+            "customers": 578,
+            "mean_predicted": 0.6507,
+            "observed_rate": 0.737
+          },
+          {
+            "bin": "0.7-0.8",
+            "customers": 668,
+            "mean_predicted": 0.7528,
+            "observed_rate": 0.7889
+          },
+          {
+            "bin": "0.8-0.9",
+            "customers": 969,
+            "mean_predicted": 0.8543,
+            "observed_rate": 0.8586
+          },
+          {
+            "bin": "0.9-1.0",
+            "customers": 2062,
+            "mean_predicted": 0.9667,
+            "observed_rate": 0.8831
+          }
+        ],
+        "fit_seconds": 0.0,
+        "inference_ms_per_customer": 0.0,
+        "feature_importance": {
+          "recency_gap_ratio": 1.0
+        }
+      },
+      {
+        "model": "logistic_regression",
+        "selection": {
+          "pr_auc": 0.95,
+          "roc_auc": 0.8864
+        },
+        "test": {
+          "roc_auc": 0.8908,
+          "pr_auc": 0.9518,
+          "brier": 0.119,
+          "threshold": 0.517,
+          "precision": 0.8392,
+          "recall": 0.9556,
+          "f1": 0.8936
+        },
+        "calibration": [
+          {
+            "bin": "0.0-0.1",
+            "customers": 106,
+            "mean_predicted": 0.0643,
+            "observed_rate": 0.0566
+          },
+          {
+            "bin": "0.1-0.2",
+            "customers": 252,
+            "mean_predicted": 0.151,
+            "observed_rate": 0.0635
+          },
+          {
+            "bin": "0.2-0.3",
+            "customers": 249,
+            "mean_predicted": 0.251,
+            "observed_rate": 0.1044
+          },
+          {
+            "bin": "0.3-0.4",
+            "customers": 294,
+            "mean_predicted": 0.3492,
+            "observed_rate": 0.2279
+          },
+          {
+            "bin": "0.4-0.5",
+            "customers": 331,
+            "mean_predicted": 0.4481,
+            "observed_rate": 0.2991
+          },
+          {
+            "bin": "0.5-0.6",
+            "customers": 432,
+            "mean_predicted": 0.5585,
+            "observed_rate": 0.5
+          },
+          {
+            "bin": "0.6-0.7",
+            "customers": 608,
+            "mean_predicted": 0.6482,
+            "observed_rate": 0.5674
+          },
+          {
+            "bin": "0.7-0.8",
+            "customers": 598,
+            "mean_predicted": 0.7494,
+            "observed_rate": 0.6823
+          },
+          {
+            "bin": "0.8-0.9",
+            "customers": 693,
+            "mean_predicted": 0.8498,
+            "observed_rate": 0.8124
+          },
+          {
+            "bin": "0.9-1.0",
+            "customers": 3637,
+            "mean_predicted": 0.978,
+            "observed_rate": 0.9491
+          }
+        ],
+        "fit_seconds": 0.004,
+        "inference_ms_per_customer": 0.0,
+        "feature_importance": {
+          "recency_days": 0.9206,
+          "frequency": 0.1097,
+          "monetary_minor_log": 2.2795,
+          "tenure_days": 0.5744,
+          "avg_gap_days": 0.0869,
+          "recency_gap_ratio": 0.4915,
+          "orders_last_90": 0.4352,
+          "orders_prev_90": 0.0006,
+          "aov_minor_log": 1.7028,
+          "refund_share": 0.0157,
+          "discount_share": 0.0788,
+          "categories": 0.0035
+        }
+      },
+      {
+        "model": "random_forest",
+        "selection": {
+          "pr_auc": 0.9492,
+          "roc_auc": 0.8878
+        },
+        "test": {
+          "roc_auc": 0.8932,
+          "pr_auc": 0.9526,
+          "brier": 0.1171,
+          "threshold": 0.5096,
+          "precision": 0.8469,
+          "recall": 0.9496,
+          "f1": 0.8953
+        },
+        "calibration": [
+          {
+            "bin": "0.1-0.2",
+            "customers": 488,
+            "mean_predicted": 0.15,
+            "observed_rate": 0.0615
+          },
+          {
+            "bin": "0.2-0.3",
+            "customers": 293,
+            "mean_predicted": 0.2456,
+            "observed_rate": 0.1706
+          },
+          {
+            "bin": "0.3-0.4",
+            "customers": 225,
+            "mean_predicted": 0.3493,
+            "observed_rate": 0.2489
+          },
+          {
+            "bin": "0.4-0.5",
+            "customers": 323,
+            "mean_predicted": 0.4566,
+            "observed_rate": 0.3251
+          },
+          {
+            "bin": "0.5-0.6",
+            "customers": 511,
+            "mean_predicted": 0.5459,
+            "observed_rate": 0.5088
+          },
+          {
+            "bin": "0.6-0.7",
+            "customers": 590,
+            "mean_predicted": 0.6554,
+            "observed_rate": 0.6085
+          },
+          {
+            "bin": "0.7-0.8",
+            "customers": 777,
+            "mean_predicted": 0.7539,
+            "observed_rate": 0.7452
+          },
+          {
+            "bin": "0.8-0.9",
+            "customers": 3993,
+            "mean_predicted": 0.8749,
+            "observed_rate": 0.9414
+          }
+        ],
+        "fit_seconds": 0.214,
+        "inference_ms_per_customer": 0.0011,
+        "feature_importance": {
+          "recency_days": 0.0805,
+          "frequency": 0.0631,
+          "monetary_minor_log": 0.0066,
+          "tenure_days": 0.007,
+          "avg_gap_days": 0.0534,
+          "recency_gap_ratio": 0.0106,
+          "orders_last_90": 0.735,
+          "orders_prev_90": 0.0159,
+          "aov_minor_log": 0.0048,
+          "refund_share": 0.0054,
+          "discount_share": 0.0049,
+          "categories": 0.0127
+        }
+      },
+      {
+        "model": "xgboost",
+        "selection": {
+          "pr_auc": 0.9491,
+          "roc_auc": 0.8872
+        },
+        "test": {
+          "roc_auc": 0.8922,
+          "pr_auc": 0.9518,
+          "brier": 0.1146,
+          "threshold": 0.4344,
+          "precision": 0.8336,
+          "recall": 0.9608,
+          "f1": 0.8927
+        },
+        "calibration": [
+          {
+            "bin": "0.0-0.1",
+            "customers": 268,
+            "mean_predicted": 0.0594,
+            "observed_rate": 0.0448
+          },
+          {
+            "bin": "0.1-0.2",
+            "customers": 308,
+            "mean_predicted": 0.1483,
+            "observed_rate": 0.1169
+          },
+          {
+            "bin": "0.2-0.3",
+            "customers": 267,
+            "mean_predicted": 0.2507,
+            "observed_rate": 0.1685
+          },
+          {
+            "bin": "0.3-0.4",
+            "customers": 267,
+            "mean_predicted": 0.3519,
+            "observed_rate": 0.2809
+          },
+          {
+            "bin": "0.4-0.5",
+            "customers": 311,
+            "mean_predicted": 0.4528,
+            "observed_rate": 0.3826
+          },
+          {
+            "bin": "0.5-0.6",
+            "customers": 414,
+            "mean_predicted": 0.5505,
+            "observed_rate": 0.5121
+          },
+          {
+            "bin": "0.6-0.7",
+            "customers": 512,
+            "mean_predicted": 0.6522,
+            "observed_rate": 0.6367
+          },
+          {
+            "bin": "0.7-0.8",
+            "customers": 591,
+            "mean_predicted": 0.7505,
+            "observed_rate": 0.7039
+          },
+          {
+            "bin": "0.8-0.9",
+            "customers": 836,
+            "mean_predicted": 0.8512,
+            "observed_rate": 0.8182
+          },
+          {
+            "bin": "0.9-1.0",
+            "customers": 3426,
+            "mean_predicted": 0.9771,
+            "observed_rate": 0.9553
+          }
+        ],
+        "fit_seconds": 0.101,
+        "inference_ms_per_customer": 0.0005,
+        "feature_importance": {
+          "recency_days": 0.1576,
+          "frequency": 0.0342,
+          "monetary_minor_log": 0.0201,
+          "tenure_days": 0.0103,
+          "avg_gap_days": 0.0632,
+          "recency_gap_ratio": 0.0152,
+          "orders_last_90": 0.5571,
+          "orders_prev_90": 0.0205,
+          "aov_minor_log": 0.0149,
+          "refund_share": 0.0119,
+          "discount_share": 0.0137,
+          "categories": 0.0813
+        }
+      }
+    ],
+    "champion": "logistic_regression",
+    "champion_rule": "Best PR-AUC on the selection snapshot (never the test snapshot).",
+    "scored_customers": 8162,
+    "seconds": 0.7,
+    "caveat": "Risk factors are associations in past orders, not causes."
+  },
+  "market_basket": {
+    "method": "Apriori, itemsets of two",
+    "transactions": 48108,
+    "multi_item_transactions": 31803,
+    "frequent_products": 456,
+    "candidate_pairs": 27185,
+    "significant_pairs": 30,
+    "thresholds": {
+      "min_item_orders": 20,
+      "min_pair_orders": 8,
+      "min_lift": 1.0,
+      "max_p_value": 0.001
+    },
+    "seconds": 0.074,
+    "caveat": "Bought together more often than chance; not evidence that one causes the other.",
+    "planted_recovery": {
+      "planted": 30,
+      "top_k": 30,
+      "recovered_in_top_k": 30,
+      "precision_at_k": 1.0,
+      "recall_at_k": 1.0,
+      "recovered_anywhere": 30
+    },
+    "top_rules": [
+      {
+        "a_sku": "KL-05013",
+        "a_name": "Slim Wireless Earbuds",
+        "a_category": "Electronics Accessories",
+        "b_sku": "KL-05054",
+        "b_name": "Pro Charger",
+        "b_category": "Electronics Accessories",
+        "orders_together": 43,
+        "support": 0.00089,
+        "confidence_a_to_b": 0.6232,
+        "confidence_b_to_a": 0.4624,
+        "lift": 322.37,
+        "p_value": 3.48e-91
+      },
+      {
+        "a_sku": "KL-03030",
+        "a_name": "Block-Print Lounge Pants",
+        "a_category": "Apparel",
+        "b_sku": "KL-03094",
+        "b_name": "Relaxed Shorts",
+        "b_category": "Apparel",
+        "orders_together": 107,
+        "support": 0.00222,
+        "confidence_a_to_b": 0.9386,
+        "confidence_b_to_a": 0.5194,
+        "lift": 219.19,
+        "p_value": 2.38e-206
+      },
+      {
+        "a_sku": "KL-09003",
+        "a_name": "Mini Wooden Puzzle",
+        "a_category": "Toys & Games",
+        "b_sku": "KL-09072",
+        "b_name": "Family Spinning Top",
+        "b_category": "Toys & Games",
+        "orders_together": 99,
+        "support": 0.00206,
+        "confidence_a_to_b": 0.4806,
+        "confidence_b_to_a": 0.8761,
+        "lift": 204.6,
+        "p_value": 4.07e-188
+      },
+      {
+        "a_sku": "KL-02083",
+        "a_name": "Waffle Mattress Topper",
+        "a_category": "Bedding & Bath",
+        "b_sku": "KL-02091",
+        "b_name": "Organic Bathrobe",
+        "b_category": "Bedding & Bath",
+        "orders_together": 115,
+        "support": 0.00239,
+        "confidence_a_to_b": 0.5044,
+        "confidence_b_to_a": 0.8156,
+        "lift": 172.09,
+        "p_value": 1.3e-209
+      },
+      {
+        "a_sku": "KL-06033",
+        "a_name": "Neem Sunscreen",
+        "a_category": "Beauty & Personal Care",
+        "b_sku": "KL-06083",
+        "b_name": "Neem Soap Trio",
+        "b_category": "Beauty & Personal Care",
+        "orders_together": 147,
+        "support": 0.00306,
+        "confidence_a_to_b": 0.8802,
+        "confidence_b_to_a": 0.4773,
+        "lift": 137.49,
+        "p_value": 3.73e-253
+      },
+      {
+        "a_sku": "KL-03021",
+        "a_name": "Khadi Linen Shirt",
+        "a_category": "Apparel",
+        "b_sku": "KL-03091",
+        "b_name": "Khadi Shorts",
+        "b_category": "Apparel",
+        "orders_together": 155,
+        "support": 0.00322,
+        "confidence_a_to_b": 0.7828,
+        "confidence_b_to_a": 0.5556,
+        "lift": 134.98,
+        "p_value": 1.36e-265
+      },
+      {
+        "a_sku": "KL-09031",
+        "a_name": "Channapatna Building Blocks",
+        "a_category": "Toys & Games",
+        "b_sku": "KL-09082",
+        "b_name": "Family Chess Set",
+        "b_category": "Toys & Games",
+        "orders_together": 138,
+        "support": 0.00287,
+        "confidence_a_to_b": 0.7077,
+        "confidence_b_to_a": 0.4946,
+        "lift": 122.03,
+        "p_value": 1.11e-230
+      },
+      {
+        "a_sku": "KL-05051",
+        "a_name": "Fast Charger",
+        "a_category": "Electronics Accessories",
+        "b_sku": "KL-05071",
+        "b_name": "Fast Smartwatch Strap",
+        "b_category": "Electronics Accessories",
+        "orders_together": 71,
+        "support": 0.00148,
+        "confidence_a_to_b": 0.7717,
+        "confidence_b_to_a": 0.1811,
+        "lift": 94.71,
+        "p_value": 7.31e-112
+      },
+      {
+        "a_sku": "KL-01051",
+        "a_name": "Rustic Wall Art Print",
+        "a_category": "Home Decor",
+        "b_sku": "KL-01081",
+        "b_name": "Rustic Vase",
+        "b_category": "Home Decor",
+        "orders_together": 200,
+        "support": 0.00416,
+        "confidence_a_to_b": 0.813,
+        "confidence_b_to_a": 0.4515,
+        "lift": 88.29,
+        "p_value": 0.0
+      },
+      {
+        "a_sku": "KL-05030",
+        "a_name": "Compact Phone Case",
+        "a_category": "Electronics Accessories",
+        "b_sku": "KL-05092",
+        "b_name": "Rugged Mouse",
+        "b_category": "Electronics Accessories",
+        "orders_together": 238,
+        "support": 0.00495,
+        "confidence_a_to_b": 0.8782,
+        "confidence_b_to_a": 0.4789,
+        "lift": 85.01,
+        "p_value": 0.0
+      }
+    ]
+  },
+  "inventory": {
+    "counts": {
+      "out_of_stock": 0,
+      "reorder_now": 28,
+      "watch": 1,
+      "overstock": 7,
+      "not_selling": 34,
+      "healthy": 430
+    },
+    "missing_lead_time": 0,
+    "assumptions": [
+      "Demand over the last 28 days continues at the same daily rate.",
+      "Daily demand is treated as roughly normal (safety stock uses a 95% service level, z = 1.645).",
+      "Supplier lead times are as imported (products.csv lead_time_days).",
+      "Stockout days are not recorded, so sold units can understate real demand for products that ran out.",
+      "Order quantities cover the lead time plus a 14-day review period."
+    ]
+  },
+  "runtime": {
+    "build_seconds": 8.4,
+    "total_seconds": 26.0
+  }
+}

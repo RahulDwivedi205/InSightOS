@@ -164,3 +164,53 @@ def detect_store_anomalies(db: Session, store: Store) -> list[Anomaly]:
     for a in created:
         db.refresh(a)
     return created
+
+
+def detect_rate_anomalies(db: Session, store: Store) -> list[Anomaly]:
+    """Cancellation rate, refund rate and order volume alerts (app.ml.rate_monitor), recorded as
+    their own `anomaly_detection` run so the net sales / units detector's runs stay comparable."""
+    from app.ml import rate_monitor
+    from app.services.analytics.facts import get_facts
+
+    f = get_facts(db, store)
+    if len(f.o_day) == 0:
+        return []
+    latest = date.fromordinal(int(f.o_day.max()))
+    alerts = rate_monitor.detect(f)
+    existing = {
+        (a.metric, a.scope_type, a.scope_key, a.event_date)
+        for a in db.execute(select(Anomaly).where(Anomaly.store_id == store.id)).scalars()
+    }
+    run = ModelRun(
+        workspace_id=store.workspace_id, store_id=store.id, task="anomaly_detection",
+        algorithm="rate_monitor", version=rate_monitor.VERSION, cutoff_date=latest,
+        data_version=store.data_version, metrics={}, status="succeeded",
+    )
+    db.add(run)
+    db.flush()
+    created: list[Anomaly] = []
+    for a in alerts:
+        key = (a.metric, a.scope_type, a.scope_key, a.event_date)
+        if key in existing:
+            continue
+        # A refund window can only be judged once its sales are old enough for refunds to arrive.
+        delay = rate_monitor.REFUND_MATURITY_DAYS + rate_monitor.REFUND_WINDOW if a.metric == "refund_rate" else 0
+        anomaly = Anomaly(
+            workspace_id=store.workspace_id, store_id=store.id, run_id=run.id, event_date=a.event_date,
+            scope_type=a.scope_type, scope_key=a.scope_key, metric=a.metric,
+            observed=round(a.observed, 4), expected=round(a.expected, 4), score=round(abs(a.z), 2),
+            severity=rate_monitor.severity(a), status="open",
+            is_backfill=(latest - a.event_date).days > config.BACKFILL_AFTER_DAYS + delay,
+            evidence=a.evidence,
+        )
+        db.add(anomaly)
+        existing.add(key)
+        created.append(anomaly)
+    run.metrics = {
+        "detector": "rate_monitor", "version": rate_monitor.VERSION,
+        "new_alerts": sum(1 for a in created if not a.is_backfill),
+        "backfill_alerts": sum(1 for a in created if a.is_backfill),
+        "metrics": ["cancellation_rate", "refund_rate", "order_count"],
+    }
+    db.commit()
+    return created

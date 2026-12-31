@@ -86,8 +86,8 @@ def test_sparse_fallback_and_eligible_forecast_and_anomaly(client):
     assert elig_body["run_id"] == elig_job["result"]["run_id"]
     m = elig_body["metrics"]
     assert m["eligible"] is True
-    assert elig_body["version"] == "fc-2.0.0"
-    assert m["benchmark"]["strongest_baseline"] in ("last_value", "seasonal_naive", "mean_7")
+    assert elig_body["version"] == "fc-2.1.0"
+    assert m["benchmark"]["strongest_baseline"] in ("last_value", "seasonal_naive", "mean_7", "seasonal_mean_4", "ets_weekly")
     assert len(elig_body["points"]) == 14
     # 95 days of one series leaves too few validation residuals to calibrate: no band is claimed
     # (PRD 7.1). The calibrated path is covered in test_ml.py on a longer, noisier series.

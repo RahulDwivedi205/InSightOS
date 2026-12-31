@@ -1,7 +1,7 @@
 {
   "generator": "synthetic-1.0.0",
   "forecast": {
-    "pipeline_version": "fc-2.0.0",
+    "pipeline_version": "fc-2.1.0",
     "feature_version": "lags-1-7-14-28.roll-7-28.cal-wd-month.v1",
     "report_seed": 7101,
     "dataset_sha256": "e00cb08a8ff7c0b36bfe49925418d5ca6ada0e57300ba9956a3f6884e39ddd0b"
@@ -24,7 +24,7 @@
   "reports_sha256": {
     "anomaly_benchmark.json": "26bb2db581a70f8147f45fd66e753a1ac9d113138a4e32e47b9cdaccbf18cf4e",
     "anomaly_benchmark.md": "44ab16c81702d8a5877131c4e390edc300f9a0abd482ed2bc3064452dfa45dcd",
-    "forecast_benchmark.json": "b2c29947a0ab5f6be6116f1ccad000fb60f8897ccf2b0d2360cb267d9b25a084",
-    "forecast_benchmark.md": "14f7162f11d0c5e49fd5fc925da7973bbc1b6610e12b9c14d00b9c07efe54ec5"
+    "forecast_benchmark.json": "6d52f41dbb0a49f37fbf9a969a1285dc718e7999cf18f6f91d10a8b7220e644a",
+    "forecast_benchmark.md": "a7653725fda874c52f33d772458f4ef28865a0c7286d1317ba3c9bb1d6dc3ba1"
   }
 }

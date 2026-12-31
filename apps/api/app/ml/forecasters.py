@@ -76,7 +76,67 @@ class SeasonalNaive:
         return np.clip(W[:, origin:], 0, None)
 
 
-BASELINES: tuple[Forecaster, ...] = (LastValue(), SeasonalNaive(), TrailingMean7())
+class SeasonalMean4:
+    """Moving average of the same weekday over the last four weeks (missing weeks skipped)."""
+
+    name = "seasonal_mean_4"
+
+    def forecast(self, panel: Panel, rows: np.ndarray, origin: int, horizon: int) -> np.ndarray:
+        H = _history(panel, rows, origin)
+        fallback = np.nan_to_num(_mean_last(H, 7), nan=0.0)
+        out = np.empty((len(rows), horizon))
+        for h in range(horizon):
+            # Same weekday as origin + h, in each of the four most recent observed weeks.
+            back = 7 - (h % 7)
+            cols = [origin - back - 7 * k for k in range(4) if origin - back - 7 * k >= 0]
+            if not cols:
+                out[:, h] = fallback
+                continue
+            W = H[:, cols]
+            finite = np.isfinite(W)
+            count = finite.sum(axis=1)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                mean = np.where(finite, W, 0.0).sum(axis=1) / count
+            out[:, h] = np.where(count > 0, mean, fallback)
+        return np.clip(out, 0, None)
+
+
+class SeasonalETS:
+    """Exponential smoothing with a weekly additive season and no trend (Holt-Winters ETS(A,N,A)).
+
+    Smoothing constants are fixed (alpha 0.2 for the level, gamma 0.1 for the season) rather than
+    fitted per series, so the model has nothing to tune on the test window. A missing day leaves
+    the state unchanged.
+    """
+
+    name = "ets_weekly"
+    ALPHA = 0.2
+    GAMMA = 0.1
+
+    def forecast(self, panel: Panel, rows: np.ndarray, origin: int, horizon: int) -> np.ndarray:
+        H = _history(panel, rows, origin)
+        n = len(rows)
+        level = np.full(n, np.nan)
+        season = np.zeros((n, 7))
+        idx = np.arange(n)
+        for t in range(H.shape[1]):
+            y = H[:, t]
+            seen = np.isfinite(y)
+            start = seen & ~np.isfinite(level)
+            level[start] = y[start]
+            upd = seen & ~start
+            if upd.any():
+                k = t % 7
+                s_k = season[idx, k]
+                new_level = self.ALPHA * (y - s_k) + (1 - self.ALPHA) * level
+                season[upd, k] = (self.GAMMA * (y - new_level) + (1 - self.GAMMA) * s_k)[upd]
+                level = np.where(upd, new_level, level)
+        level = np.nan_to_num(level, nan=0.0)
+        steps = (origin + np.arange(horizon)) % 7
+        return np.clip(level[:, None] + season[:, steps], 0, None)
+
+
+BASELINES: tuple[Forecaster, ...] = (LastValue(), SeasonalNaive(), TrailingMean7(), SeasonalMean4(), SeasonalETS())
 
 
 def fit_xgb(train: TrainingRows, mask: np.ndarray | None = None) -> xgb.Booster | None:

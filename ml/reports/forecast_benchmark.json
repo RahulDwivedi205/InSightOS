@@ -1,6 +1,6 @@
 {
   "benchmark": "forecast",
-  "pipeline_version": "fc-2.0.0",
+  "pipeline_version": "fc-2.1.0",
   "feature_version": "lags-1-7-14-28.roll-7-28.cal-wd-month.v1",
   "params": {
     "max_depth": 4,
@@ -44,6 +44,8 @@
           "wape": 0.1409,
           "bias": -0.0232,
           "mae": 19.5002,
+          "rmse": 26.0925,
+          "mase": 1.4309,
           "coverage": 0.6966,
           "points": 5280
         },
@@ -51,6 +53,8 @@
           "wape": 0.1047,
           "bias": -0.0091,
           "mae": 14.4877,
+          "rmse": 18.8422,
+          "mase": 1.0942,
           "coverage": 0.703,
           "points": 5280
         },
@@ -58,23 +62,45 @@
           "wape": 0.1262,
           "bias": -0.0217,
           "mae": 17.4552,
+          "rmse": 23.5049,
+          "mase": 1.2695,
           "coverage": 0.7312,
+          "points": 5280
+        },
+        "seasonal_mean_4": {
+          "wape": 0.0837,
+          "bias": -0.0129,
+          "mae": 11.5768,
+          "rmse": 15.1244,
+          "mase": 0.8774,
+          "coverage": 0.6866,
+          "points": 5280
+        },
+        "ets_weekly": {
+          "wape": 0.0818,
+          "bias": -0.0117,
+          "mae": 11.3255,
+          "rmse": 14.8772,
+          "mase": 0.856,
+          "coverage": 0.6824,
           "points": 5280
         },
         "xgboost_pooled": {
           "wape": 0.0911,
           "bias": -0.0108,
           "mae": 12.6063,
+          "rmse": 16.8197,
+          "mase": 0.9443,
           "coverage": 0.6773,
           "points": 5280
         }
       },
-      "strongest_baseline": "seasonal_naive",
-      "relative_wape_gain": 0.1299,
-      "gate_passed": true,
+      "strongest_baseline": "ets_weekly",
+      "relative_wape_gain": -0.1137,
+      "gate_passed": false,
       "challenger_coverage_in_range": false,
-      "stores_promoting_challenger": "13/20",
-      "stores_calibrated": "12/20"
+      "stores_promoting_challenger": "0/20",
+      "stores_calibrated": "13/20"
     },
     "category": {
       "series": 81,
@@ -83,6 +109,8 @@
           "wape": 0.2205,
           "bias": -0.0232,
           "mae": 7.5325,
+          "rmse": 10.383,
+          "mase": 1.1745,
           "coverage": 0.7442,
           "points": 21384
         },
@@ -90,6 +118,8 @@
           "wape": 0.1977,
           "bias": -0.0091,
           "mae": 6.7552,
+          "rmse": 9.128,
+          "mase": 1.0626,
           "coverage": 0.7623,
           "points": 21384
         },
@@ -97,23 +127,45 @@
           "wape": 0.183,
           "bias": -0.0217,
           "mae": 6.2515,
+          "rmse": 8.7698,
+          "mase": 0.9661,
           "coverage": 0.7638,
+          "points": 21384
+        },
+        "seasonal_mean_4": {
+          "wape": 0.1614,
+          "bias": -0.0129,
+          "mae": 5.5148,
+          "rmse": 7.4861,
+          "mase": 0.8667,
+          "coverage": 0.7501,
+          "points": 21384
+        },
+        "ets_weekly": {
+          "wape": 0.1548,
+          "bias": -0.0117,
+          "mae": 5.2871,
+          "rmse": 7.1762,
+          "mase": 0.8316,
+          "coverage": 0.7475,
           "points": 21384
         },
         "xgboost_pooled": {
           "wape": 0.1626,
           "bias": 0.0169,
           "mae": 5.5551,
+          "rmse": 7.6234,
+          "mase": 0.8696,
           "coverage": 0.7315,
           "points": 21384
         }
       },
-      "strongest_baseline": "mean_7",
-      "relative_wape_gain": 0.1115,
-      "gate_passed": true,
+      "strongest_baseline": "ets_weekly",
+      "relative_wape_gain": -0.0504,
+      "gate_passed": false,
       "challenger_coverage_in_range": true,
-      "stores_promoting_challenger": "8/20",
-      "stores_calibrated": "18/20"
+      "stores_promoting_challenger": "0/20",
+      "stores_calibrated": "16/20"
     },
     "sku": {
       "series": 356,
@@ -122,6 +174,8 @@
           "wape": 0.36,
           "bias": -0.0232,
           "mae": 2.7986,
+          "rmse": 4.3039,
+          "mase": 1.0821,
           "coverage": 0.792,
           "points": 93984
         },
@@ -129,6 +183,8 @@
           "wape": 0.3486,
           "bias": -0.0091,
           "mae": 2.7096,
+          "rmse": 4.1076,
+          "mase": 1.0495,
           "coverage": 0.7924,
           "points": 93984
         },
@@ -136,28 +192,50 @@
           "wape": 0.2898,
           "bias": -0.0217,
           "mae": 2.2526,
+          "rmse": 3.4699,
+          "mase": 0.8677,
           "coverage": 0.7937,
+          "points": 93984
+        },
+        "seasonal_mean_4": {
+          "wape": 0.2819,
+          "bias": -0.0129,
+          "mae": 2.1917,
+          "rmse": 3.3025,
+          "mase": 0.8495,
+          "coverage": 0.7898,
+          "points": 93984
+        },
+        "ets_weekly": {
+          "wape": 0.2718,
+          "bias": -0.0117,
+          "mae": 2.1124,
+          "rmse": 3.1736,
+          "mase": 0.8189,
+          "coverage": 0.7948,
           "points": 93984
         },
         "xgboost_pooled": {
           "wape": 0.2816,
           "bias": 0.041,
           "mae": 2.189,
+          "rmse": 3.2571,
+          "mase": 0.8491,
           "coverage": 0.7788,
           "points": 93984
         }
       },
-      "strongest_baseline": "mean_7",
-      "relative_wape_gain": 0.0283,
+      "strongest_baseline": "ets_weekly",
+      "relative_wape_gain": -0.0361,
       "gate_passed": false,
       "challenger_coverage_in_range": true,
-      "stores_promoting_challenger": "1/20",
+      "stores_promoting_challenger": "0/20",
       "stores_calibrated": "20/20"
     }
   },
   "runtime": {
-    "seconds": 41.5,
-    "per_store_seconds_max": 3.82,
-    "peak_rss_mb": 68.2
+    "seconds": 34.5,
+    "per_store_seconds_max": 1.94,
+    "peak_rss_mb": 81.3
   }
 }

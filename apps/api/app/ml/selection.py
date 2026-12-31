@@ -26,7 +26,7 @@ import xgboost
 
 from app.ml import config
 from app.ml.forecasters import BASELINES, PooledXGB, fit_xgb
-from app.ml.metrics import bias, coverage, mae, rounded, wape
+from app.ml.metrics import bias, coverage, mae, mase, rmse, rounded, seasonal_naive_mae, wape
 from app.ml.panel import SCOPE_LEVEL, Panel, eligible_rows, features_at, training_rows
 
 LEVEL_NAME = {v: k for k, v in SCOPE_LEVEL.items()}
@@ -129,10 +129,12 @@ def interval(pred: np.ndarray, scale: np.ndarray, step: np.ndarray, table) -> tu
     return np.minimum(lower, pred), upper
 
 
-def _summary(actual, pred, step, lower=None, upper=None) -> dict[str, Any]:
+def _summary(actual, pred, step, lower=None, upper=None, naive_mae=None) -> dict[str, Any]:
     out: dict[str, Any] = {
         "wape": rounded(wape(actual, pred)),
         "mae": rounded(mae(actual, pred)),
+        "rmse": rounded(rmse(actual, pred)),
+        "mase": rounded(mase(actual, pred, naive_mae)),
         "bias": rounded(bias(actual, pred)),
         "points": int(np.isfinite(actual).sum()),
     }
@@ -203,7 +205,7 @@ def select_models(panel: Panel) -> Selection | None:
     promote_any = False
     if len(data["actual"]):
         for level_code in sorted(set(data["level"].astype(int))):
-            entry, per_series = _evaluate_level(panel, data, level_code)
+            entry, per_series = _evaluate_level(panel, data, level_code, split.test_start)
             levels_report[LEVEL_NAME[level_code]] = entry
             series_report.update(per_series)
             promote_any |= entry["champion"] == CHALLENGER
@@ -250,8 +252,10 @@ def select_models(panel: Panel) -> Selection | None:
     return Selection(report=report, final_model=final_model)
 
 
-def _evaluate_level(panel: Panel, d: dict[str, Any], level_code: int) -> tuple[dict, dict]:
+def _evaluate_level(panel: Panel, d: dict[str, Any], level_code: int, test_start: int) -> tuple[dict, dict]:
     at_level = d["level"] == level_code
+    level_rows = np.array(sorted(set(d["row"][at_level].tolist())))
+    naive_mae = seasonal_naive_mae(panel.values[level_rows, :test_start])  # training data only
     val = at_level & (d["fold"] == 0)
     test = at_level & (d["fold"] == 1)
     names = list(d["preds"])
@@ -265,9 +269,9 @@ def _evaluate_level(panel: Panel, d: dict[str, Any], level_code: int) -> tuple[d
         a, p, s = d["actual"][test], d["preds"][n][test], d["step"][test]
         if calib[n] is not None:
             lo, hi = interval(p, d["scale"][test], s, calib[n])
-            candidates[n] = _summary(a, p, s, lo, hi)
+            candidates[n] = _summary(a, p, s, lo, hi, naive_mae=naive_mae)
         else:
-            candidates[n] = _summary(a, p, s)
+            candidates[n] = _summary(a, p, s, naive_mae=naive_mae)
         candidates[n]["by_volume"] = _by_volume(panel, d, test, n)
 
     baselines = {b.name: candidates[b.name]["wape"] for b in BASELINES if candidates[b.name]["wape"] is not None}

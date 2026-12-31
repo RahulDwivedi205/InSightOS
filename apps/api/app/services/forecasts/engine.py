@@ -29,6 +29,8 @@ BASELINE_LABELS = {
     "last_value": "repeating yesterday",
     "seasonal_naive": "repeating last week",
     "mean_7": "the 7-day average",
+    "seasonal_mean_4": "the same weekday's 4-week average",
+    "ets_weekly": "exponential smoothing with a weekly pattern",
 }
 
 

@@ -23,7 +23,7 @@ SEED = 7101
 N_STORES = 20
 DAYS = 365
 REPORTS = Path(__file__).parent / "reports"
-CANDIDATES = ("last_value", "seasonal_naive", "mean_7", CHALLENGER)
+CANDIDATES = ("last_value", "seasonal_naive", "mean_7", "seasonal_mean_4", "ets_weekly", CHALLENGER)
 
 
 def _series(store) -> dict:
@@ -42,7 +42,7 @@ def _series(store) -> dict:
 
 def _pool(entries: list[dict]) -> dict:
     """Pool per-store level summaries into portfolio WAPE, bias, MAE and coverage."""
-    abs_err = actual = signed = points = covered = cov_points = 0.0
+    abs_err = actual = signed = points = covered = cov_points = sq_err = mase_sum = mase_n = 0.0
     for m in entries:
         if not m["points"] or m["wape"] is None or m["mae"] is None:
             continue
@@ -50,6 +50,11 @@ def _pool(entries: list[dict]) -> dict:
         a = e / m["wape"] if m["wape"] > 0 else 0.0
         abs_err, actual, points = abs_err + e, actual + a, points + m["points"]
         signed += (m["bias"] or 0.0) * a
+        if m.get("rmse") is not None:
+            sq_err += m["rmse"] ** 2 * m["points"]
+        if m.get("mase") is not None:  # each store has its own scale: average the store MASEs
+            mase_sum += m["mase"] * m["points"]
+            mase_n += m["points"]
         if m.get("coverage") is not None:
             covered += m["coverage"] * m["points"]
             cov_points += m["points"]
@@ -57,6 +62,8 @@ def _pool(entries: list[dict]) -> dict:
         "wape": round(abs_err / actual, 4) if actual else None,
         "bias": round(signed / actual, 4) if actual else None,
         "mae": round(abs_err / points, 4) if points else None,
+        "rmse": round((sq_err / points) ** 0.5, 4) if points and sq_err else None,
+        "mase": round(mase_sum / mase_n, 4) if mase_n else None,
         "coverage": round(covered / cov_points, 4) if cov_points else None,
         "points": int(points),
     }
@@ -85,7 +92,7 @@ def run(seed: int = SEED, n_stores: int = N_STORES, days: int = DAYS) -> dict:
     levels = {}
     for level, by_c in per_level.items():
         pooled = {c: _pool(v) for c, v in by_c.items()}
-        baselines = {c: pooled[c]["wape"] for c in CANDIDATES[:3] if pooled[c]["wape"] is not None}
+        baselines = {c: pooled[c]["wape"] for c in CANDIDATES[:-1] if pooled[c]["wape"] is not None}
         strongest = min(baselines, key=baselines.get)
         chal = pooled[CHALLENGER]
         gain = 1 - chal["wape"] / baselines[strongest]
@@ -154,13 +161,15 @@ def to_markdown(r: dict) -> str:
         lines += [
             f"## {level.capitalize()} level ({e['series']} series)",
             "",
-            "| Model | WAPE | Bias | MAE (units/day) | 80% interval coverage |",
-            "|---|---|---|---|---|",
+            "| Model | WAPE | Bias | MAE (units/day) | RMSE | MASE | 80% interval coverage |",
+            "|---|---|---|---|---|---|---|",
         ]
         for name, m in e["candidates"].items():
             tag = " (challenger)" if name == CHALLENGER else (" (strongest baseline)" if name == e["strongest_baseline"] else "")
             cov = "—" if m["coverage"] is None else f"{m['coverage']:.1%}"
-            lines.append(f"| {name}{tag} | {m['wape']:.3f} | {m['bias']:+.3f} | {m['mae']:.2f} | {cov} |")
+            rmse = "—" if m.get("rmse") is None else f"{m['rmse']:.2f}"
+            mase = "—" if m.get("mase") is None else f"{m['mase']:.3f}"
+            lines.append(f"| {name}{tag} | {m['wape']:.3f} | {m['bias']:+.3f} | {m['mae']:.2f} | {rmse} | {mase} | {cov} |")
         lines += [
             "",
             (f"Relative WAPE gain vs strongest baseline: **{e['relative_wape_gain']:.1%}** → gate "

@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.ml import config
+from app.ml import config as ml_config
 from app.ml.artifacts import ArtifactError, _path, load_model
 from app.ml.forecasters import BASELINES, PooledXGB, fit_xgb
 from app.ml.panel import build_panel, features_at, training_rows
@@ -169,7 +170,7 @@ def test_eligible_forecast_reports_benchmark_and_reuses_selection(client):
     body = _forecast(c, store_id)
     m = body["metrics"]
     assert m["eligible"] is True and body["version"] == config.PIPELINE_VERSION
-    assert body["algorithm"] in (CHALLENGER, "last_value", "seasonal_naive", "mean_7")
+    assert body["algorithm"] in (CHALLENGER, "last_value", "seasonal_naive", "mean_7", "seasonal_mean_4", "ets_weekly")
     assert m["benchmark"]["test_start"] and m["benchmark"]["strongest_baseline"]
     assert len(body["points"]) == 30
     for pt in body["points"]:
@@ -189,16 +190,18 @@ def test_eligible_forecast_reports_benchmark_and_reuses_selection(client):
             assert len(sel.metrics["artifact"]["sha256"]) == 64
 
 
-def test_tampered_artifact_is_refused(client):
+def test_tampered_artifact_is_refused(client, monkeypatch):
+    # The ETS baseline usually wins on this data; open the gate so the XGBoost path is exercised.
+    monkeypatch.setattr(ml_config, "GATE_MIN_RELATIVE_WAPE_GAIN", -100.0)
+    monkeypatch.setattr(ml_config, "GATE_MAX_ABS_BIAS", 100.0)
     c, sf = client
     store_id = _store(c)
     _seed(sf, store_id, days=365)
-    _forecast(c, store_id)
+    body = _forecast(c, store_id)
+    assert body["algorithm"] == CHALLENGER  # served from the saved, checksummed artifact
     with sf() as db:
         sel = db.execute(select(ModelRun).where(ModelRun.task == "forecast_selection")).scalar_one()
-        key, sha = sel.artifact_key, (sel.metrics.get("artifact") or {}).get("sha256")
-    if key is None:
-        pytest.skip("Challenger not promoted on this data: no artifact to tamper with")
+        key, sha = sel.artifact_key, sel.metrics["artifact"]["sha256"]
     path = _path(key)
     path.write_bytes(path.read_bytes() + b"tampered")
     with pytest.raises(ArtifactError, match="checksum"):

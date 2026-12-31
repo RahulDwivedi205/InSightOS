@@ -13,11 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AuditEvent, Import, Job, Store
-from app.services.anomalies.detector import detect_store_anomalies
+from app.services.anomalies.detector import detect_rate_anomalies, detect_store_anomalies
 from app.services.forecasts.engine import generate_forecast_run
 from app.services.ingestion.committer import commit_staged_import
 from app.services.ingestion.storage import staged_file_paths
 from app.services.ingestion.validator import validate_import_files
+from app.services.intelligence import refresh_customer_models
 
 logger = logging.getLogger("insightos.jobs")
 
@@ -149,6 +150,7 @@ def handle_forecast_run(ctx: JobContext) -> dict[str, Any]:
 def handle_anomaly_detect(ctx: JobContext) -> dict[str, Any]:
     store = _store(ctx)
     created = detect_store_anomalies(ctx.db, store)
+    created += detect_rate_anomalies(ctx.db, _store(ctx))
     return {
         # New alerts only; anomalies found further back in history are labeled backfill.
         "detected_count": sum(1 for a in created if not a.is_backfill),
@@ -164,13 +166,30 @@ def handle_store_refresh(ctx: JobContext) -> dict[str, Any]:
     run = generate_forecast_run(ctx.db, store, horizon_days=REFRESH_FORECAST_HORIZON)
     store = _store(ctx)
     created = detect_store_anomalies(ctx.db, store)
-    return {
+    created += detect_rate_anomalies(ctx.db, _store(ctx))
+    result: dict[str, Any] = {
         "forecast_run_id": str(run.id),
         "forecast_algorithm": run.algorithm,
         "anomalies_detected": sum(1 for a in created if not a.is_backfill),
         "anomalies_backfilled": sum(1 for a in created if a.is_backfill),
         "data_version": store.data_version,
     }
+    # Forecasts and alerts are committed above; a customer-model failure is reported on the job
+    # rather than retrying (and repeating) the whole refresh.
+    try:
+        result["customer_models"] = refresh_customer_models(ctx.db, _store(ctx))
+    except Exception as exc:
+        ctx.db.rollback()
+        logger.exception("customer models failed for store %s", store.id)
+        result["customer_models"] = {"error": type(exc).__name__}
+    return result
+
+
+def handle_customers_refresh(ctx: JobContext) -> dict[str, Any]:
+    store = _store(ctx)
+    if store.data_version == 0:
+        return {"skipped": "no data"}
+    return refresh_customer_models(ctx.db, store)
 
 
 @dataclass(frozen=True)
@@ -185,4 +204,5 @@ HANDLERS: dict[str, Handler] = {
     "forecast.run": Handler(handle_forecast_run),
     "anomaly.detect": Handler(handle_anomaly_detect),
     "store.refresh": Handler(handle_store_refresh),
+    "customers.refresh": Handler(handle_customers_refresh),
 }

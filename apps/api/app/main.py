@@ -20,6 +20,7 @@ from app.routes.auth import router as auth_router
 from app.routes.forecasts import router as forecasts_router
 from app.routes.health import router as health_router
 from app.routes.imports import router as imports_router
+from app.routes.intelligence import router as intelligence_router
 from app.routes.internal import router as internal_router
 from app.routes.jobs import router as jobs_router
 from app.routes.workspaces import router as workspaces_router
@@ -147,6 +148,7 @@ def create_app() -> FastAPI:
     app.include_router(forecasts_router, prefix="/api/v1")
     app.include_router(anomalies_router, prefix="/api/v1")
     app.include_router(analyst_router, prefix="/api/v1")
+    app.include_router(intelligence_router, prefix="/api/v1")
     app.include_router(internal_router, prefix="/api/v1")
 
     return app

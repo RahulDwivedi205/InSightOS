@@ -233,7 +233,7 @@ def generate(
     def quiet_day(lo: int, hi: int) -> int:
         lo, hi = max(1, min(lo, n_days - 2)), max(2, min(hi, n_days - 1))
         if hi <= lo:
-            lo, hi = max(1, hi - 1), hi
+            lo = max(1, hi - 1)
         for _ in range(200):
             i = int(rng.integers(lo, hi))
             if promo_cat[max(0, i - 2):i + 3].max() < 0 and abs(season[i] - 1.0) < 0.01:
@@ -419,7 +419,7 @@ def generate(
         elif i in slow:
             cover = rng.uniform(150, 400)
         else:
-            cover = rng.uniform(15, 75)
+            cover = rng.uniform(35, 110)
         if rate_per_day[i] == 0:  # nothing sold lately: leftover stock that is not moving
             p["stock_on_hand"] = int(rng.integers(5, 60))
             continue

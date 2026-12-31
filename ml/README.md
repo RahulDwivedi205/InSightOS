@@ -14,20 +14,26 @@ PYTHONPATH=apps/api:. python -m ml.anomaly_benchmark    # ~2 min -> reports/anom
 versions and report checksums. Re-running with the same versions reproduces the reports exactly,
 apart from runtimes.
 
-## Forecasting (`fc-2.0.0`)
+## Forecasting (`fc-2.1.0`)
 
-- **Candidates:** three baselines (repeat yesterday, repeat last week, 7-day mean) and one
-  challenger, a pooled XGBoost model. It is trained once per store across all eligible store,
-  category and SKU series, on point-in-time features: lags 1/7/14/28, rolling 7/28-day mean and
-  standard deviation, share of non-zero days, level, weekday, month and scope level. Targets are
-  scaled by each series' 28-day level.
+- **Candidates:** five baselines and one challenger.
+  - Baselines: repeat yesterday, repeat last week, the 7-day mean, the same weekday's 4-week mean
+    (`seasonal_mean_4`), and exponential smoothing with a weekly additive season
+    (`ets_weekly`, ETS(A,N,A) with fixed alpha 0.2 and gamma 0.1, so nothing is tuned on the test).
+  - Challenger: one pooled XGBoost model, trained once per store across all eligible store,
+    category and SKU series, on point-in-time features: lags 1/7/14/28, rolling 7/28-day mean
+    and standard deviation, share of non-zero days, level, weekday, month and scope level.
+    Targets are scaled by each series' 28-day level.
+- **Metrics:** WAPE (the gate metric), MAE, RMSE, MASE (MAE over the in-sample weekly-naive MAE,
+  from training data only), signed bias and 80% interval coverage.
 - **Protocol:**
   - The latest 20% of dates (at least 28) form a locked test set.
   - Interval calibration uses only the 28 validation days before the test.
   - At every weekly origin the model is retrained on data before that origin, then forecasts
     30 days recursively: future lags use its own predictions, never actuals.
-- **Gate (per scope level):** the challenger is promoted only if it beats the strongest baseline's
-  WAPE by at least 10% and its |bias| is at most 10%. Otherwise the strongest baseline is used.
+- **Gate (per scope level):** the challenger is promoted only if it beats the *strongest*
+  baseline's WAPE by at least 10% and its |bias| is at most 10%. Otherwise the strongest baseline
+  is used.
 - **80% band:** built from validation residual quantiles per horizon bucket. It is shown only if
   test coverage lands in 70–90%.
 - **Sparse series:**
@@ -37,11 +43,21 @@ apart from runtimes.
 - **Artifacts:** XGBoost's own UBJSON format plus a SHA-256 checksum (never pickle). They load
   only if the checksum matches.
 
-**Result (seed 7101, 20 stores):** the challenger passes the gate at store level (13% WAPE gain)
-and category level (11%), but not at SKU level (2.8% over the 7-day mean). It is therefore used
-where it earns its place and not elsewhere, decided per store on that store's own data. Store-level
-band coverage is 68% on the test set, just under the 70% acceptance bar. Stores where that happens
-show no band rather than a miscalibrated one.
+**Result (seed 7101, 20 stores, same frozen data as `fc-2.0.0`):** the new `ets_weekly` baseline
+is the strongest model at every level. Pooled WAPE:
+
+| Level | fc-2.0.0 champion | ets_weekly | XGBoost vs ets_weekly |
+|---|---|---|---|
+| Store | 0.091 (XGBoost) | **0.082** | 11.4% worse |
+| Category | 0.163 (XGBoost) | **0.155** | 5.0% worse |
+| SKU | 0.290 (7-day mean) | **0.272** | 3.6% worse |
+
+So the gate keeps the baseline everywhere on this portfolio. Deployed forecasts are about 10%
+(store), 5% (category) and 6% (SKU) lower in WAPE than under `fc-2.0.0`, because a stronger
+baseline is now available, not because the challenger improved. The gate still runs per store, so
+on a store where XGBoost wins by 10% or more (the demo store's categories, for example) it is
+used. Store-level ETS band coverage is 68%, just under the 70% acceptance bar; stores where that
+happens show no band.
 
 ## Anomaly detection (`an-2.0.0`)
 
