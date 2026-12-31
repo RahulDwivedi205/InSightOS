@@ -61,6 +61,8 @@ class UserOut(BaseModel):
     display_name: str | None
     email_verified: bool = False
     created_at: datetime
+    is_guest: bool = False
+    guest_expires_at: datetime | None = None
 
 
 class TokensOut(BaseModel):

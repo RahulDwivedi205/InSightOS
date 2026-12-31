@@ -87,7 +87,7 @@ def _history(db: Session, session_id: UUID) -> list[tuple[str, str]]:
     return history
 
 
-def ask(db: Session, session: ChatSession, question: str, settings: Settings) -> dict:
+def ask(db: Session, session: ChatSession, question: str, settings: Settings, *, allow_llm: bool = True) -> dict:
     store = db.get(Store, session.store_id)
     if store is None:
         raise AppError(status_code=404, code="resource_not_found", message="Store not found.")
@@ -96,7 +96,7 @@ def ask(db: Session, session: ChatSession, question: str, settings: Settings) ->
     db.add(ChatMessage(**common, role="user", content=question, citations=[]))
     db.flush()
 
-    result = answer_question(db, store, question, settings, history=history)
+    result = answer_question(db, store, question, settings, history=history, allow_llm=allow_llm)
 
     answer = ChatMessage(
         **common, role="assistant", content=result["answer"], citations=result["evidence"], trace_id=result["trace_id"]

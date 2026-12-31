@@ -7,6 +7,8 @@
                                                        sessions left empty
     audit events       RETENTION_AUDIT_DAYS (180)
     login tokens       spent or expired for 7 days; sessions expired or revoked for 30 days
+    demo guests        deleted once guest_expires_at passes (GUEST_SESSION_HOURS), with their
+                       memberships, sessions and conversations
 
 Normalized sales data is kept for the life of the account (deleting it is FR-08's job).
 
@@ -46,6 +48,7 @@ from app.models import (
     Workspace,
 )
 from app.services import filestore
+from app.services.demo import delete_expired_guests
 from app.services.ingestion.storage import get_import_dir
 
 logger = logging.getLogger("insightos.retention")
@@ -140,7 +143,7 @@ def run_retention(
     now = now or datetime.now(UTC)
     totals: dict[str, int] = defaultdict(int)
     for key in ("auth_tokens", "auth_sessions", "import_files_expired", "imports_canceled", "chat_messages",
-                "chat_sessions", "audit_events", "local_cache_dirs", "workspaces_failed"):
+                "chat_sessions", "audit_events", "local_cache_dirs", "workspaces_failed", "guests"):
         totals[key] = 0  # every counter present, zeros included, so runs compare cleanly
 
     with factory() as db:
@@ -156,6 +159,8 @@ def run_retention(
             )
         ).rowcount or 0
         db.commit()
+        # Expired demo guests: their memberships, sessions and conversations cascade.
+        totals["guests"] += delete_expired_guests(db, now)
         workspace_ids = db.scalars(select(Workspace.id)).all()
 
     for workspace_id in workspace_ids:

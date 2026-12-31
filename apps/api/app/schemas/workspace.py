@@ -30,6 +30,7 @@ class WorkspaceOut(BaseModel):
     name: str
     role: str
     created_at: datetime
+    is_demo: bool = False
 
 
 class StoreCreate(BaseModel):

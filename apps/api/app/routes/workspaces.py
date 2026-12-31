@@ -26,7 +26,7 @@ from app.schemas.workspace import (
     WorkspaceCreate,
     WorkspaceOut,
 )
-from app.services import team, workspaces
+from app.services import demo, team, workspaces
 
 router = APIRouter(tags=["workspaces"])
 
@@ -37,6 +37,7 @@ Paging = Annotated[PageParams, Depends(page_params)]
 
 @router.post("/workspaces", response_model=WorkspaceOut, status_code=status.HTTP_201_CREATED)
 def create_workspace(payload: WorkspaceCreate, user: CurrentUser, db: Db) -> WorkspaceOut:
+    demo.forbid_guest(db, user.user_id)
     return workspaces.create_workspace(db, user, payload.name)
 
 

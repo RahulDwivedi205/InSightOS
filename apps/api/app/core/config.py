@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     auth_jwt_secret: str = ""
     auth_access_token_minutes: int = 15
     auth_refresh_token_days: int = 30
+    # Guest demo: read-only visitors of the synthetic demo workspace (python -m app.demo_seed).
+    guest_session_hours: int = 2
+    guest_max_active: int = 300
+    guest_signups_per_ip_hour: int = 10
     # Where rate-limit counters live (sign-in, analyst, API-wide): "redis" (falls back to
     # Postgres while Redis is unreachable), "database" (Postgres only, for hosts without Redis)
     # or "memory" (one process: tests and local development).

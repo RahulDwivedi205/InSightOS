@@ -42,7 +42,8 @@ def list_workspaces(db: Session, user_id: str, page: PageParams) -> tuple[list[W
         db, stmt, page, sort=Workspace.created_at, id_col=Workspace.id,
         scalars=False, row_key=lambda r: (r[0].created_at, r[0].id),
     )
-    return [WorkspaceOut(id=ws.id, name=ws.name, role=role, created_at=ws.created_at) for ws, role in rows], cursor
+    return [WorkspaceOut(id=ws.id, name=ws.name, role=role, created_at=ws.created_at, is_demo=bool(ws.is_demo))
+            for ws, role in rows], cursor
 
 
 def delete_workspace(db: Session, ctx: TenantContext) -> None:

@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.pagination import PageParams, page_params
 from app.db.session import get_db
+from app.services import demo
 from app.services.analyst import chat
 
 router = APIRouter(tags=["analyst"])
@@ -83,7 +84,7 @@ def post_chat_message(
     verify_store_access(db, user.user_id, session.store_id, min_role="viewer")
     chat.ensure_owner(session, user.user_id)
     _limit_questions(settings, user.user_id)
-    return chat.ask(db, session, payload.question, settings)
+    return chat.ask(db, session, payload.question, settings, allow_llm=not demo.is_guest(db, user.user_id))
 
 
 @router.post("/chat/messages/{message_id}/feedback", status_code=status.HTTP_201_CREATED)

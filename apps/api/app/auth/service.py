@@ -44,6 +44,8 @@ def user_out(user: User) -> UserOut:
         display_name=user.display_name,
         email_verified=user.email_verified_at is not None,
         created_at=user.created_at,
+        is_guest=bool(user.is_guest),
+        guest_expires_at=user.guest_expires_at,
     )
 
 
@@ -67,11 +69,14 @@ def start_session(
         execution_options={"synchronize_session": False},
     )
     refresh = new_refresh_token()
+    expires = _now() + timedelta(days=settings.auth_refresh_token_days)
+    if user.is_guest and user.guest_expires_at is not None:  # a guest's session ends with the guest
+        expires = min(expires, _aware(user.guest_expires_at))
     row = AuthSession(
         id=uuid.uuid4(),
         user_id=user.id,
         token_hash=hash_refresh_token(refresh),
-        expires_at=_now() + timedelta(days=settings.auth_refresh_token_days),
+        expires_at=expires,
         user_agent=(user_agent or "")[:256] or None,
     )
     db.add(row)

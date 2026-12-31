@@ -27,6 +27,8 @@ from app.schemas.auth import (
     TokensOut,
     UserOut,
 )
+from app.services import demo
+from app.services.demo import GuestTokensOut
 from app.services.email import EmailMessage, send_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -92,6 +94,14 @@ def login(payload: LoginIn, request: Request, db: Db, settings: LiveSettings) ->
         limiter.hit(failures_key, LOGIN_WINDOW)
         raise BAD_CREDENTIALS
     return service.sign_in(db, user, payload.password, settings, _agent(request))
+
+
+@router.post("/guest", response_model=GuestTokensOut, status_code=status.HTTP_201_CREATED)
+def guest(request: Request, db: Db, settings: LiveSettings) -> GuestTokensOut:
+    """Start a read-only visit of the synthetic demo store: no email, no password, expires after
+    GUEST_SESSION_HOURS, and only ever the free rule-based analyst."""
+    _limit(settings, f"guest:ip:{_client_ip(request)}", settings.guest_signups_per_ip_hour, 60 * 60)
+    return demo.create_guest(db, settings, _agent(request))
 
 
 @router.post("/refresh", response_model=TokensOut)
